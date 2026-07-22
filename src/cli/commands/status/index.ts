@@ -311,10 +311,11 @@ function checkBackupRecency(): CheckResult {
 /**
  * Dev-mode guard against pointing dev tooling at a non-dev database
  * by accident. Allowlist, not denylist: only the sanctioned dev-side
- * DB names report green; anything else — which includes any
- * production database, whatever it happens to be called — reports
- * red so a mis-set DATABASE_URL is loud, not a silent prod-mutating
- * dev run.
+ * DB names report green; any other name reports red so a mis-set
+ * DATABASE_URL is loud rather than silently mutating whatever it
+ * points at. This is a naming-convention heuristic, not a prod
+ * detector — a production database that happens to use a sanctioned
+ * name (e.g. `pipetree`) still passes.
  */
 const DEV_DB_NAMES = new Set([
   "pipetree",
