@@ -309,16 +309,15 @@ function checkBackupRecency(): CheckResult {
 }
 
 /**
- * Dev-mode guard against pointing at prod's database by accident.
- * The hardcoded "dailies" check matches prod's current DB name (the
- * pre-rename historical value, retained in prod config); if the dev
- * checkout's DATABASE_URL ever ends up there we want a loud error,
- * not a silent prod-mutating dev run. `pipetree_dev` / `pipetree_test`
- * / `pipetree_migrate_check` / `pipetree_prisma_shadow` are the
- * sanctioned dev-side DBs.
+ * Dev-mode guard against pointing dev tooling at a non-dev database
+ * by accident. Allowlist, not denylist: only the sanctioned dev-side
+ * DB names report green; anything else — which includes any
+ * production database, whatever it happens to be called — reports
+ * red so a mis-set DATABASE_URL is loud, not a silent prod-mutating
+ * dev run.
  */
-const PROD_DB_NAMES = new Set(["dailies"]);
 const DEV_DB_NAMES = new Set([
+  "pipetree",
   "pipetree_dev",
   "pipetree_test",
   "pipetree_migrate_check",
@@ -341,20 +340,12 @@ function checkDevDatabaseUrl(): CheckResult {
   } catch {
     return { name: "DATABASE_URL target", ok: false, detail: "unparseable" };
   }
-  if (PROD_DB_NAMES.has(dbName)) {
-    return {
-      name: "DATABASE_URL target",
-      ok: false,
-      detail: `points at prod DB "${dbName}" — refusing to run dev tooling against it`,
-    };
-  }
   if (DEV_DB_NAMES.has(dbName)) {
     return { name: "DATABASE_URL target", ok: true, detail: dbName };
   }
   return {
     name: "DATABASE_URL target",
-    ok: true,
-    detail: `${dbName} (unrecognized — neither a known dev DB nor a known prod DB)`,
-    informational: true,
+    ok: false,
+    detail: `"${dbName}" is not a sanctioned dev DB name — if this is a shared or production database, stop and fix DATABASE_URL`,
   };
 }

@@ -65,7 +65,7 @@ In scope:
 
 Out of scope:
 
-- The companion prod-side repo [`tylervigario/server-admin`](https://github.com/tylervigario/server-admin) is a separate project with its own (private) security posture.
+- The maintainer's production hosting is separate infrastructure with its own (private) security posture.
 - Third-party dependencies — please report those upstream. If a vulnerability in a dependency materially affects pipetree, a coordination report here is welcome.
 - Any deployment you don't operate. We can't fix vulnerabilities in someone else's host.
 
