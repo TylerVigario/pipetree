@@ -1,0 +1,230 @@
+name: CI
+
+env:
+  HUSKY: 0
+  CI: true
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# This workflow is checks only: two gate jobs (`quality` + `build`)
+# on every push and PR. Releasing is a separate, human-dispatched
+# workflow (release.yml) that re-runs these same checks on the
+# dispatched tree before tagging (the tagged chore(release) commit
+# adds only version/changelog metadata on top), then publishes a
+# source-only GitHub Release. Distribution artifacts are built
+# downstream from tags, outside this repo.
+
+# Concurrency: superseded commits on the same ref cancel their
+# in-progress runs. The `chore(release)` commit release.yml pushes
+# carries `[skip ci]` so it never dispatches a run here — the
+# release workflow already gated that release on the full suite.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# Read-only token. Nothing in this workflow writes to the repo.
+permissions:
+  contents: read
+
+jobs:
+  # =========================================================================
+  # Gate jobs — two parallel jobs: `quality` (lint + format + typecheck +
+  # migration/env checks + tests) and `build` (next build). They are
+  # CO-BOTTLENECKS, not build-dominated: on a fast runner each lands
+  # ~180s; on a slow runner `quality` pulls ahead, so quality is on
+  # the wall-clock critical path as often as build is. Anything added
+  # to `quality` lands on that path; the single biggest wall-clock
+  # lever is ESLint, not the job grouping.
+  #
+  # ESLint runs multithreaded (`eslint --concurrency=auto` in the
+  # `lint:js` script). Be honest about what that buys: it is a LOCAL
+  # multi-core dev win (~30% off a full-project `npm run lint`), and
+  # it was measured CI-NEUTRAL on 2-core hosted runners — the serial
+  # ~10s type-program build plus core contention leave nothing for
+  # the worker threads to exploit. Don't re-justify the flag as a CI
+  # speedup; materially cutting ESLint here needs more cores, not
+  # flags.
+  #
+  # Don't fan out into more jobs without a wall-clock reason: each
+  # new job re-pays `npm ci` (~60s). Short repo-state checks
+  # (node-pin verify, actionlint) ride as `quality`'s first steps,
+  # cheapest-to-fail-first, instead of paying that setup cost as
+  # their own jobs.
+  #
+  # No aggregator job: branch protection requires `quality` + `build`
+  # directly. An aggregator would exist only to fan those two into
+  # one required check at the cost of a whole extra job to run
+  # `echo`.
+  # =========================================================================
+
+  quality:
+    name: Quality (lint + format + typecheck + tests)
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        # Health-check tuned for fast readiness detection. PG in a
+        # container accepts connections in ~1-2s, but the probe only
+        # fires every --health-interval, so the old 10s interval left
+        # the job idling up to 10s after the DB was already up. 3s
+        # interval (+ start-period so an early miss doesn't burn a
+        # retry) cuts ~15s of dead time off this job's critical path —
+        # and `quality` is a co-bottleneck with `build`, so that time
+        # is real wall-clock, not slack. tests + check:migrations are
+        # the only consumers of this service.
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 3s
+          --health-timeout 3s
+          --health-retries 5
+          --health-start-period 5s
+
+    env:
+      # Single source of truth — tests/helpers/setup.ts, scripts/check-migrations.ts,
+      # and vitest.config.ts all derive their target DB URLs by swapping the
+      # DB name on this base.
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
+
+    steps:
+      - uses: actions/checkout@v6
+
+      # Repo-state checks before npm ci — they don't need node_modules,
+      # so failing here saves the ~55s setup cost. Production RPM spec's
+      # `Requires: nodejs<N>` and the unit's `ExecStart=/usr/bin/node-<N>`
+      # also pin this major; the spec + unit are edited manually in
+      # lockstep when bumping.
+      - name: Verify Node major pins agree
+        run: |
+          NVMRC_MAJOR=$(sed -E 's/^[^0-9]*([0-9]+).*/\1/' .nvmrc)
+          ENGINES_MAJOR=$(jq -r '.engines.node' package.json | grep -oE '[0-9]+' | head -1)
+          echo "Node major check: .nvmrc=$NVMRC_MAJOR  engines.node=$ENGINES_MAJOR"
+          if [ "$NVMRC_MAJOR" != "$ENGINES_MAJOR" ]; then
+            echo "::error::Node major mismatch — bump .nvmrc and package.json engines.node together. The RPM spec's \`Requires: nodejs<N>\` and the unit's \`ExecStart=/usr/bin/node-<N>\` also pin this major; edit them in lockstep."
+            exit 1
+          fi
+
+      # actionlint catches workflow-YAML issues (bad ${{ }} expressions,
+      # deprecated action versions, `needs:` typos, invalid `runs-on:`
+      # labels, shell-syntax errors in `run:` blocks via shellcheck).
+      # Folded in here so we don't pay a separate billing minute for a
+      # 15s job. Pin BOTH the installer script URL (to the matching tag,
+      # not `main` — `main` is mutable and defeats supply-chain
+      # immutability even when the binary is pinned) AND the binary
+      # version (positional arg; without it the script defaults to
+      # latest).
+      - name: Run actionlint
+        run: |
+          bash <(curl -sSfL https://raw.githubusercontent.com/rhysd/actionlint/v1.7.12/scripts/download-actionlint.bash) 1.7.12
+          ./actionlint -color
+
+      - uses: ./.github/actions/setup
+
+      # Run cheapest-to-fail-first: Squawk lints migration SQL
+      # statically (~50ms, no DB); lint + format fail-fast on
+      # syntax/whitespace; typecheck runs before tests so a broken
+      # type doesn't cost the test seed + DB setup. The migration
+      # chain gate runs after typecheck because it costs the
+      # Postgres round-trip but BEFORE tests because tests use
+      # `db push` (schema.prisma direct) and won't catch a broken
+      # migration chain. Each step keeps its own log so a
+      # combined-job failure still points at exactly which check
+      # dropped.
+      #
+      # `npm run lint:migrations` + `npm run check:migrations` are the
+      # same commands the local dev loop runs — `lint:migrations` via
+      # the lint-staged glob in package.json on pre-commit,
+      # `check:migrations` via .husky/pre-push. CI is the backstop;
+      # local catches it first.
+      - run: npm run lint:migrations
+      # ESLint builds a full type-aware TypeScript program per worker
+      # isolate. `--concurrency=auto` (the local-dev win baked into the
+      # `lint:js` script — see the multithread note above) spawns more
+      # than one isolate on this 2-core runner, and each independently
+      # rebuilds the ~2GB type-aware program. Two peaking together trip
+      # V8's per-isolate ~2GB old-space ceiling and OOM
+      # nondeterministically (the same SHA was observed both passing and
+      # failing here). Pin concurrency off in CI so there is exactly one
+      # program build — empirically proven to fit under 2GB — which makes
+      # the step deterministic; concurrency was already measured
+      # CI-neutral on 2 cores, so nothing is lost. The duplicate
+      # `--concurrency` flag is last-wins in eslint's parser. Generous
+      # heap headroom on top as belt-and-braces against the linted
+      # surface growing. Local `npm run lint` keeps `--concurrency=auto`.
+      - name: Lint
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+        run: |
+          npm run lint:js -- --concurrency=off
+          npm run lint:md
+      - run: npm run format
+      - run: npm run typecheck
+      - run: npm run check:migrations
+      - run: npm run check:env-templates
+      - run: npm run test
+
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+
+      # Same repo-state check as `quality`'s first step. Duplicated
+      # rather than reused so a pin mismatch fails `build` before the
+      # ~55s setup composite + ~100s `next build` run. The check is
+      # ~5s of shell and adds zero billing minutes (build was already
+      # billing 2-3 min); avoiding the wasted compute on the unhappy
+      # path is the win.
+      - name: Verify Node major pins agree
+        run: |
+          NVMRC_MAJOR=$(sed -E 's/^[^0-9]*([0-9]+).*/\1/' .nvmrc)
+          ENGINES_MAJOR=$(jq -r '.engines.node' package.json | grep -oE '[0-9]+' | head -1)
+          if [ "$NVMRC_MAJOR" != "$ENGINES_MAJOR" ]; then
+            echo "::error::Node major mismatch — bump .nvmrc and package.json engines.node together. See quality job for the full message."
+            exit 1
+          fi
+
+      - uses: ./.github/actions/setup
+
+      # Persist Next's incremental build cache across runs. `next build`
+      # writes per-route/module artifacts under `.next/cache`; a cache
+      # hit drops build wall-clock from ~100s cold to ~50-60s warm. Key
+      # rotates when source or deps change; restore-keys lets a stale
+      # cache still seed the next build's incremental layer.
+      - uses: actions/cache@v5
+        with:
+          path: .next/cache
+          key: nextjs-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-${{ hashFiles('src/**/*.[jt]s', 'src/**/*.[jt]sx', 'next.config.ts') }}
+          restore-keys: |
+            nextjs-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-
+            nextjs-${{ runner.os }}-
+
+      # Prove `npm run build` works on every push and PR — this is
+      # the same build a downstream packaging pipeline runs from a
+      # tagged commit, so a red here is a broken release candidate.
+      #
+      # No Sentry env is supplied: `src/lib/sentry-config.ts` reads
+      # build-time env, so this build inlines empty strings and every
+      # `Sentry.init` no-ops. That's the correct default for this
+      # repo and for forks — nothing phones home. A build environment
+      # that wants telemetry supplies SENTRY_DSN / SENTRY_ORG /
+      # SENTRY_PROJECT (plus SENTRY_AUTH_TOKEN for sourcemap upload)
+      # in its own build env.
+      - run: npm run build
+        env:
+          # BetterAuth's library-level default-secret check fires
+          # during `next build` (NODE_ENV=production triggers it).
+          # The build never reads BETTER_AUTH_SECRET at runtime; this
+          # just satisfies the module-load assertion.
+          BETTER_AUTH_SECRET: ci-build-placeholder-not-used-at-runtime

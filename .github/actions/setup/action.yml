@@ -1,0 +1,131 @@
+name: Setup pipetree CI environment
+description: >-
+  Install Node (version pinned by .nvmrc), cache npm, and run
+  `npm ci`. The reusable block every job that runs npm scripts needs.
+
+  Caller is responsible for `actions/checkout` BEFORE invoking this
+  composite — local-path action references (`uses: ./.github/...`)
+  require the action.yml to already be on disk, which means checkout
+  has to land first. This also lets jobs that need non-default
+  checkout options (e.g. fetch-depth: 0, custom token) configure
+  them themselves.
+
+  Node-pin verification (.nvmrc vs package.json#engines.node) runs
+  as an early step of the gate jobs in ci.yml, before this composite
+  pays the `npm ci` cost.
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v6
+      with:
+        # .nvmrc IS the pin. Reading it here means the composite
+        # doesn't need a node-version input — adding one would be a
+        # fourth place that could drift from the file.
+        node-version-file: .nvmrc
+
+    - name: Enable Corepack so packageManager is enforced
+      # `packageManager: "npm@X.Y.Z"` in package.json is the pin
+      # source of truth. Corepack is Node's official mechanism for
+      # making the field load-bearing — every npm invocation routes
+      # through the exact pinned version. Matters for lockfile-
+      # writer reproducibility across local dev + CI.
+      #
+      # Subtle gotcha: `corepack enable` does NOT install an npm
+      # shim by default — only yarn / pnpm. From the Corepack
+      # README: "Note that the npm shims will not be installed
+      # unless explicitly requested, as npm is currently distributed
+      # with Node.js through other means." So the invocation MUST
+      # be `corepack enable npm`. Without `npm` in the arg list, the
+      # install-directory stays empty and the rest of the chain
+      # silently no-ops.
+      #
+      # Install location: corepack's default install dir is its own
+      # binary's directory — `/opt/hostedtoolcache/node/<v>/x64/bin/`
+      # on GH-hosted runners. The bundled npm symlink is there;
+      # corepack's overwrite of that symlink is unreliable across
+      # versions (nodejs/corepack#612). Install to a dir we control
+      # and prepend to PATH; `GITHUB_PATH` propagates to later
+      # steps, `export PATH=...` covers the current step.
+      shell: bash
+      run: |
+        SHIMS="$HOME/.corepack-shims"
+        mkdir -p "$SHIMS"
+        corepack enable npm --install-directory "$SHIMS"
+        export PATH="$SHIMS:$PATH"
+        echo "$SHIMS" >> "$GITHUB_PATH"
+        corepack prepare "$(jq -r .packageManager package.json)" --activate
+        hash -r 2>/dev/null || true
+        DECLARED=$(jq -r .packageManager package.json)
+        ACTUAL="npm@$(npm --version)"
+        echo "packageManager declared: $DECLARED"
+        echo "npm running:             $ACTUAL"
+        if [ "$DECLARED" != "$ACTUAL" ]; then
+          echo "::error::npm version mismatch — declared $DECLARED, running $ACTUAL."
+          echo "Diagnostic:"
+          echo "  PATH=$PATH"
+          echo "  which npm: $(which npm)"
+          ls -la "$SHIMS"
+          exit 1
+        fi
+
+    - name: Compute npm cache key
+      # Hash package.json's dep fields ONLY, not the full lockfile.
+      # The release path rewrites package-lock.json's root `version`
+      # on every run, so a key based on hashFiles('**/package-lock.json')
+      # would rotate every release and accumulate one stale cache
+      # per run. Node major is read from .nvmrc so the key
+      # invalidates correctly when the major bumps.
+      id: cache-key
+      shell: bash
+      run: |
+        NODE_MAJOR=$(sed -E 's/^[^0-9]*([0-9]+).*/\1/' .nvmrc)
+        HASH=$(jq -S '{dependencies,devDependencies,optionalDependencies,peerDependencies}' package.json | sha256sum | cut -c1-16)
+        echo "key=npm-${{ runner.os }}-node${NODE_MAJOR}-${HASH}" >> "$GITHUB_OUTPUT"
+
+    - uses: actions/cache@v5
+      with:
+        path: ~/.npm
+        key: ${{ steps.cache-key.outputs.key }}
+        restore-keys: |
+          npm-${{ runner.os }}-
+
+    - name: Verify lockfile libc discriminators (root-cause guard)
+      # The PRIMARY lockfile-libc guard. The `libc` field is what makes `npm ci`
+      # resolve the right linux-x64 native prebuild — install the glibc
+      # build we rely on, skip the musl one. npm strips it off ALL of them
+      # (glibc and musl) when it regenerates the lockfile over an existing
+      # node_modules (npm/cli#4828); `libc` also isn't in the abbreviated
+      # packument it resolves from (npm/cli#8514). Stripped, both variants
+      # collapse to bare `os:linux,cpu:x64`, the musl `.node` files install
+      # on this glibc runner, and the RPM ends up requiring libc.musl-*.
+      # This parses the committed lockfile directly (the actual defect),
+      # so it fails fast — before the slow `npm ci` — and the same check
+      # runs pre-commit via lint-staged. The musl-on-disk find below stays
+      # as a cause-agnostic backstop. Fix: `npm run lockfile:regen`.
+      shell: bash
+      run: node scripts/check-lockfile-libc.js
+
+    - shell: bash
+      run: npm ci --prefer-offline
+
+    - name: Verify no musl prebuilds installed on glibc (drift backstop)
+      # Backstop to the lockfile guard above. The lockfile check is the
+      # precise root-cause test; this catches the actual SYMPTOM (musl
+      # `.node` files on disk after a real `npm ci` on a glibc runner)
+      # regardless of upstream cause — a name the lockfile guard's
+      # x64-musl heuristic didn't match, a hand-edit, a merge conflict,
+      # anything. When the discriminator is missing, `npm ci` installs
+      # BOTH the glibc and musl prebuilds (both match `os: linux, cpu:
+      # x64`); rpmbuild's auto-Requires extractor then scans the musl
+      # files, adds `libc.musl-x86_64.so.1` to the RPM's Requires, and
+      # `dnf upgrade pipetree` breaks on prod with "nothing provides
+      # libc.musl-*". That was the musl-prebuild outage. Defense in depth.
+      shell: bash
+      run: |
+        matches=$(find node_modules -type d -name '*musl*' -print 2>/dev/null || true)
+        if [ -n "$matches" ]; then
+          echo "::error::Found musl-prebuilt packages in node_modules on a glibc CI runner. The package-lock.json is missing libc selectors, so npm ci installed both variants. The next RPM build will produce an artifact whose Requires include libc.musl-*, which no glibc host (including prod) can satisfy."
+          printf '%s\n' "$matches"
+          exit 1
+        fi

@@ -1,0 +1,16 @@
+[Unit]
+Description=pipetree — files:sweep daily
+Documentation=https://github.com/Vigario-Technology-Solutions/pipetree
+
+[Timer]
+# Daily at 02:30 — runs before backup-pipetree's 03:04 daily slot,
+# so the day's backup captures the post-sweep storage tree (smaller
+# tarball, no orphans in the archive). 30-minute window leaves room
+# for a long sweep on a large storage tree.
+OnCalendar=*-*-* 02:30:00
+Persistent=true
+RandomizedDelaySec=60s
+Unit=pipetree-files-sweep.service
+
+[Install]
+WantedBy=timers.target

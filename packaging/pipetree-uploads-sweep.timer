@@ -1,0 +1,20 @@
+[Unit]
+Description=pipetree — uploads:sweep every 5 minutes
+Documentation=https://github.com/Vigario-Technology-Solutions/pipetree
+
+[Timer]
+# Every 5 minutes. Sweeps orphan draft attachments + their .tmp
+# files; 5-minute cadence keeps the storage tree tidy without
+# pressuring the DB with constant short-lived scans.
+OnCalendar=*:0/5
+# Persistent=false because the sweep is idempotent and any orphan
+# file that survived a host outage gets picked up by the next normal
+# tick. No value in catch-up bursts.
+Persistent=false
+# Small jitter — same rationale as the notifications-dispatch timer.
+# Decouples from the :00 / :05 / :10 cadence other timers and cron
+# entries pile onto; effective rate (1/5m) unchanged.
+RandomizedDelaySec=10s
+
+[Install]
+WantedBy=timers.target

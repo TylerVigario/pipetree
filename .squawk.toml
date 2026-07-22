@@ -1,0 +1,228 @@
+# Squawk config — scopes the CI gate to the spec-enumerated forward-compat
+# rules in docs/deployment.md "Migration backward-compatibility". The
+# excluded rules below are squawk's stylistic / schema-design preferences
+# (BIGINT vs INT, TIMESTAMPTZ vs TIMESTAMP, IDENTITY vs SERIAL, NOT VALID
+# foreign keys, etc.) that Prisma's generator doesn't emit in the form
+# squawk wants and that aren't part of pipetree's forward-compat invariant.
+#
+# Re-enable any of these by removing from the list as the codebase evolves
+# to satisfy them (e.g., once Prisma's generator supports IDENTITY columns
+# natively, drop "prefer-identity"). The rules remain in the squawk binary;
+# this file only configures CI's pass/fail signal.
+#
+# Rules INTENTIONALLY left enabled (the gate's actual scope, per the spec):
+#   - ban-drop-column            (the rule today's incident violated)
+#   - ban-drop-not-null
+#   - renaming-column / renaming-table
+#   - changing-column-type
+#   - adding-required-field
+#   - ban-drop-table
+
+excluded_rules = [
+  # Prisma's `migrate deploy` wraps each migration in a transaction;
+  # statement-level transaction control these rules want isn't exposed.
+  "prefer-robust-stmts",
+  "require-concurrent-index-creation",
+  "require-concurrent-index-deletion",
+  "constraint-missing-not-valid",
+  "adding-foreign-key-constraint",
+
+  # Schema-design preferences — real value, but require schema.prisma
+  # changes (and themselves would be `changing-column-type` migrations
+  # to roll out). Treat as future work, not gate.
+  "prefer-bigint-over-int",
+  "prefer-bigint-over-smallint",
+  "prefer-identity",
+  "prefer-timestamp-tz",
+  "prefer-text-field",
+
+  # Timeout-setting rule is satisfied at the migration-file level via
+  # the SET lock_timeout / SET statement_timeout preamble; the
+  # per-statement check is noisy for transaction-wrapped runs.
+  "require-timeout-settings",
+
+  # ADD VALUE without BEFORE/AFTER is squawk's cosmetic-ordering
+  # rule. We treat EventAction enum values as a set (the label map
+  # in enum-metadata.ts is the source of truth for display order),
+  # not an ordered sequence — appending is correct. The rule
+  # mostly catches deployments where enum order is load-bearing
+  # for code that does `Object.values(EventAction)[0]`-style
+  # indexing; we never index by ordinal.
+  "require-enum-value-ordering",
+]
+
+# Per-migration rule bypasses. The documented `-- squawk-ignore <rule>`
+# inline comment from docs/deployment.md doesn't suppress squawk's
+# non-zero exit in 2.53.0 (verified by exit-code capture), so path-based exclusion
+# is the working mechanism. Each entry below pairs the migration with
+# the rule(s) it bypasses and the justification — same audit-trail
+# role the inline comment was meant to play.
+excluded_paths = [
+  # 20260523204848_convert_scheduled_notification_type_to_enum:
+  # bypasses changing-column-type. Closes a vestige
+  # (SentNotification.type was String, not the canonical Postgres
+  # enum the rest of the closed-set lookups use). Both possible values are written by
+  # src/lib/notifications/notifications.ts which only emits valid
+  # enum members; the USING cast is value-safe. Single-instance
+  # deployment runs migrate-then-start as a sequence, so the
+  # forward-compat concern the rule guards against doesn't apply.
+  "**/20260523204848_convert_scheduled_notification_type_to_enum/migration.sql",
+
+  # 20260524061324_loosen_tap_split_back_pointer_to_nullable:
+  # bypasses ban-drop-not-null on MainlineTap.tapId + BranchTap.tapId.
+  # These columns are the transient back-pointer the tap
+  # split uses to dual-update the new tables from the legacy Tap row's
+  # id. Sub-PR 3 stops dual-writing to Tap, so new MainlineTap /
+  # BranchTap inserts have no Tap row to point at — the columns must
+  # land NULL going forward. Backfilled rows keep their non-null
+  # values; the same PR also moves the only `tapId`-reading callsite
+  # (the /api/taps/{id} PATCH lookup) off `tapId` onto the native
+  # primary key, so no consumer sees a surprise NULL. Single-instance
+  # deploy runs migrate-then-start atomically, removing the
+  # cross-revision window the rule guards against. The column is
+  # dropped entirely with the Tap table in sub-PR 4.
+  "**/20260524061324_loosen_tap_split_back_pointer_to_nullable/migration.sql",
+
+  # 20260524063722_drop_legacy_tap_table_and_back_pointers:
+  # bypasses ban-drop-column (MainlineTap.tapId + BranchTap.tapId) and
+  # ban-drop-table (Tap). Closes the contract step of the
+  # tap split. By the time this migration runs, no shipped code reads
+  # the legacy Tap table or the tapId back-pointer columns — sub-PRs
+  # 2 + 3 already moved every reader and writer onto MainlineTap /
+  # BranchTap natively. Single-instance RPM deploy runs migrate-
+  # then-start as one sequence, so the cross-revision window the
+  # rules guard against doesn't apply. Tap is a leaf table (no
+  # inbound FKs), so plain DROP TABLE is sufficient.
+  "**/20260524063722_drop_legacy_tap_table_and_back_pointers/migration.sql",
+
+  # 20260524155231_convert_closed_set_strings_to_enums:
+  # bypasses changing-column-type. Closes three vestiges that
+  # escaped the lookup-table → enum sweep:
+  # ImageMetadata.captureSource, User.role, SentNotification.channel.
+  # Each USING cast is value-safe because every existing row already
+  # matches one of the new enum's members (each column was a
+  # closed set enforced at the application layer). Single-instance
+  # RPM deploy runs migrate-then-start atomically, so the forward-
+  # compat window the rule guards against doesn't apply.
+  "**/20260524155231_convert_closed_set_strings_to_enums/migration.sql",
+
+  # 20260524225831_backfill_legacy_audit_to_event_and_drop:
+  # bypasses ban-drop-table (SubmissionAudit + EntryAudit). Sub-PR 9
+  # of the audit overhaul series. By the time this migration runs,
+  # sub-PRs 1-8 have already moved every reader and writer onto the
+  # Event table — no shipped code reads SubmissionAudit / EntryAudit
+  # anymore (the last legacy writer, the lock-overdue cron, converts
+  # in this same PR). The migration backfills the existing rows into
+  # Event BEFORE the drops so no historical data is lost.
+  # Single-instance RPM deploy runs migrate-then-start atomically,
+  # so the cross-revision window the rule guards against doesn't apply.
+  "**/20260524225831_backfill_legacy_audit_to_event_and_drop/migration.sql",
+
+  # 20260524234055_drop_submission_entry_deleted_at:
+  # bypasses ban-drop-column (SubmissionEntry.deletedAt). Sub-PR 10
+  # of the audit overhaul. The soft-delete pattern retires — entry
+  # DELETE handlers now hard-delete in a transaction with the
+  # deletion-event recording, so the audit Event row is the only
+  # surviving record. Sub-PR 10 in the same series removes every
+  # reader filter (`where: { ..., deletedAt: null }`) and switches
+  # the /api/submissions/{id}/changes delta endpoint to query the
+  # audit Event table for `submission_entry_deleted` events instead
+  # of `submissionEntry.deletedAt > since`. By the time this
+  # migration runs, no shipped code reads the column. Single-instance
+  # RPM deploy runs migrate-then-start atomically.
+  "**/20260524234055_drop_submission_entry_deleted_at/migration.sql",
+
+  # 20260526190000_drop_attachment_deleted_at:
+  # bypasses ban-drop-column (Attachment.deletedAt). Contract step
+  # of the deletedAt expand-and-contract series — the expand release
+  # refactored every reader to stop filtering on `deletedAt IS NULL`,
+  # switched the DELETE handler to hard-delete + `attachment_deleted`
+  # Event snapshot, switched the /changes delta endpoint to query
+  # the Event table for the deletion channel, and ran a data
+  # migration purging all non-NULL rows. By the time this migration
+  # runs, no shipped code reads or writes the column. Single-instance
+  # RPM deploy runs migrate-then-start atomically.
+  "**/20260526190000_drop_attachment_deleted_at/migration.sql",
+
+  # 20260529130000_instants_to_timestamptz:
+  # bypasses changing-column-type on the 50 instant DateTime columns converted
+  # `timestamp` -> `timestamptz(6)`. The `USING "col" AT TIME ZONE 'UTC'`
+  # clause is value-preserving — Prisma already round-trips these as UTC
+  # instants, so no stored value changes meaning. changing-column-type guards
+  # cross-revision client breakage; the single-instance RPM deploy runs
+  # migrate-then-start atomically, so no consumer sees a half-converted schema.
+  # This (and the timestamp-creating history) is collapsed away at the planned
+  # squash, which then enables prefer-timestamp-tz globally.
+  "**/20260529130000_instants_to_timestamptz/migration.sql",
+
+  # 20260529140000_attempt_time_to_attempted_at:
+  # bypasses ban-drop-column (attemptTime) + adding-not-nullable-field
+  # (attemptedAt). Renames + retypes CustomerAccess.attemptTime (a bare TIME)
+  # to attemptedAt (a TIMESTAMPTZ instant): add the column, backfill every row
+  # by combining the old time with the work-day, SET NOT NULL, drop the old
+  # column -- one transaction. attemptTime was NOT NULL so the backfill is
+  # total; single-instance migrate-then-start is atomic, so no cross-revision
+  # window exists. Collapsed away at the squash.
+  "**/20260529140000_attempt_time_to_attempted_at/migration.sql",
+
+  # 20260529150000_rename_submission_date_to_work_date:
+  # bypasses renaming-column (Submission.date -> workDate). A mechanical naming
+  # fix; the dependent indexes are renamed in the same migration so the schema
+  # stays drift-free. renaming-column guards a cross-revision window where old
+  # code reads the old name; single-instance migrate-then-start is atomic, so
+  # no such window exists. Collapsed away at the squash.
+  "**/20260529150000_rename_submission_date_to_work_date/migration.sql",
+
+  # 20260530232404_workdate_to_db_date:
+  # bypasses changing-column-type (Submission.workDate `timestamp` -> `date`).
+  # The work day is a calendar day, not an instant; the USING clause
+  # `((workDate AT TIME ZONE 'UTC') AT TIME ZONE 'America/Los_Angeles')::date`
+  # is value-preserving -- it reproduces exactly the calendar day the read path
+  # (`calendarDay` / `toDateString`) already presents for every row (verified
+  # against the dev data). changing-column-type guards cross-revision client
+  # breakage; single-instance RPM deploy runs migrate-then-start atomically, so
+  # no consumer sees a half-converted schema. Collapsed away at the squash.
+  "**/20260530232404_workdate_to_db_date/migration.sql",
+
+  # 20260531214918_drop_submission_hours_worked:
+  # bypasses ban-drop-column (Submission.hoursWorked) -- contract phase of a
+  # real expand/contract, NOT a deployment-model hand-wave. The prior release
+  # added a client-level `omit` so every submission read stopped
+  # selecting hoursWorked (verified against the emitted SQL), removed the
+  # response field / patchable entry / editor prop / audit label, and is the
+  # release currently deployed to prod. So during this migration's
+  # migrate->restart window the in-flight old code does not SELECT the column
+  # -- the exact hazard ban-drop-column guards is genuinely absent here.
+  # Precondition met: that release is confirmed deployed before this drops.
+  "**/20260531214918_drop_submission_hours_worked/migration.sql",
+
+  # 20260602042951_jetting_cleaning_method_nullable:
+  # bypasses ban-drop-not-null on MainlineJetting / LateralJetting /
+  # BranchJetting cleaningMethod -- expand step of an expand/contract removal,
+  # NOT a deployment-model hand-wave. Jetting is its own cleaning technique and
+  # should never have carried a mechanical cleaningMethod. This release stops
+  # READING it (client-level `omit` in db.ts, verified against the emitted SQL;
+  # removed from the read schemas/types/detail/summary) AND stops WRITING it
+  # (removed from the create paths + forms). So during this migration's
+  # migrate->restart window the in-flight old code still writes a value (no new
+  # NULL rows appear) and never reads a surprise NULL, while the new code
+  # selects the column out entirely -- the exact hazard ban-drop-not-null
+  # guards is genuinely absent. Existing rows keep their values. The columns
+  # are dropped in the follow-up contract migration once this ships.
+  # Single-instance RPM deploy runs migrate-then-start atomically.
+  "**/20260602042951_jetting_cleaning_method_nullable/migration.sql",
+
+  # 20260602150314_drop_jetting_resolution_unused_columns:
+  # bypasses ban-drop-column on MainlineJetting / LateralJetting / BranchJetting
+  # cleaningMethod + dewatering + plugRequired -- the contract step of the
+  # jetting cleanup. cleaningMethod was retired (jetting IS the technique);
+  # dewatering + plugRequired moved to the request tier. BOTH expand
+  # releases are confirmed deployed to prod, and the code they shipped already
+  # stops reading these columns (the prior db.ts `omit`) and
+  # writing them, so no in-flight code selects them during this migration's
+  # migrate->restart window: the exact hazard ban-drop-column guards is absent.
+  # (This same PR removes that now-redundant omit alongside the drop.) The
+  # columns held only the unused values discarded here.
+  # Single-instance RPM deploy runs migrate-then-start atomically.
+  "**/20260602150314_drop_jetting_resolution_unused_columns/migration.sql",
+]

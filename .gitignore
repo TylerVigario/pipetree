@@ -1,0 +1,79 @@
+# Dependencies
+node_modules/
+
+# Runtime data (database, PDFs, etc.)
+data/
+*.db
+*.db-journal
+*.db-shm
+*.db-wal
+
+# Local STORAGE_PATH target. Project's .env points here for dev; the
+# tree gets populated with operator uploads (or, in restore-tests,
+# the prod dataset). Always operator-side artifact, never committed.
+dev-storage/
+
+# Environment
+.env
+.env.local
+.env.*.local
+# Sentry source-map upload auth token. Created on demand by the
+# Sentry CLI / build plugin; contains a project-scoped secret.
+.env.sentry-build-plugin
+
+# Next.js
+.next/
+out/
+
+# CLI bundle output (built by `npm run build:cli`; shipped via ci.yml)
+bin/
+
+# Build
+dist/
+build/
+
+# Custom server entrypoint compiled by `npm run build:server` from
+# server.ts → server.js at repo root. Source of truth is server.ts;
+# the .js artifact carries a GENERATED banner.
+/server.js
+
+# IDE
+.vscode/
+.idea/
+.claude/settings.local.json
+.claude/scheduled_tasks.lock
+
+# OS
+.DS_Store
+Thumbs.db
+nul
+
+# Logs
+*.log
+npm-debug.log*
+
+# NPM cache (used by worker service)
+.npm-cache/
+
+# TypeScript
+*.tsbuildinfo
+next-env.d.ts
+
+# Generated Prisma client
+generated/
+
+# Copied from node_modules during build
+public/pdf.worker.min.mjs
+
+# Generated API docs (npm run docs:api — local preview only)
+public/docs/
+
+# Serwist-built service worker. Built by `serwist build` (via
+# `npm run build` for prod, or `predev` for the dev workflow). The
+# `dev:fast` escape hatch does NOT build the SW — that's the trade-
+# off you opt into when you skip prod parity for iteration speed.
+public/sw*
+public/swe-worker*
+.eslintcache
+prod/
+temp/

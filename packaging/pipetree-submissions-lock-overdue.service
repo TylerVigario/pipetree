@@ -1,0 +1,71 @@
+[Unit]
+Description=pipetree — submissions:lock-overdue (lock submissions past the 12h cutoff)
+Documentation=https://github.com/Vigario-Technology-Solutions/pipetree
+After=network-online.target postgresql.service
+Wants=network-online.target postgresql.service
+# OnFailure= is operator-policy via drop-in, not RPM-owned. See
+# pipetree-notifications-dispatch.service for the rationale.
+
+[Service]
+Type=oneshot
+User=pipetree
+Group=pipetree
+WorkingDirectory=/usr/share/pipetree
+EnvironmentFile=/usr/lib/pipetree/default.env
+EnvironmentFile=-/etc/sysconfig/pipetree
+Environment=NODE_ENV=production
+Environment=HOME=/var/lib/pipetree
+ExecStart=/usr/bin/pipetree submissions:lock-overdue
+# Hourly cadence, but the work scales with how many submissions sit
+# past the cutoff — give it 10 minutes for a worst-case multi-project
+# backlog. Operator should investigate if it consistently approaches
+# the budget.
+TimeoutStartSec=10min
+
+StateDirectory=pipetree
+
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+RemoveIPC=true
+# Run inside a user namespace — service sees only its own UID/GID
+# plus root mapped to nobody. Safe because DB access is TCP
+# scram-sha-256 (not local-socket peer-auth which user namespacing
+# would break). Mirrors pipetree.service.
+PrivateUsers=true
+# Service-created files private to pipetree user. /etc/sysconfig
+# /pipetree is operator-edited as root + chmod 0640 root:pipetree;
+# service reads via group membership.
+UMask=0077
+
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+
+RestrictSUIDSGID=true
+RestrictNamespaces=true
+RestrictRealtime=true
+LockPersonality=true
+# Hide other-user processes from /proc — parity with the main
+# service. ProcSubset=pid skipped (libuv + Prisma read /proc/*).
+ProtectProc=invisible
+# AF_INET/AF_INET6 for remote Postgres-over-TCP. AF_UNIX for local
+# Postgres socket (peer auth) + Prisma engine IPC. AF_NETLINK for
+# NSS / DNS lookups.
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+
+SystemCallArchitectures=native
+SystemCallFilter=@system-service @network-io
+SystemCallFilter=~@privileged
+SystemCallFilter=@chown
+
+CapabilityBoundingSet=
+AmbientCapabilities=
+
+MemoryMax=512M
+TasksMax=50

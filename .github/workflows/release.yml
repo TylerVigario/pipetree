@@ -1,0 +1,164 @@
+name: Release
+
+# Human-gated release: verify → version → changelog → tag → GitHub
+# Release. No auto-fire — a maintainer dispatches it deliberately.
+# This workflow produces a TAG and a source-only Release; it builds
+# no distribution artifact. Downstream packaging pipelines consume
+# the tag.
+#
+# The full check suite runs on the dispatched tree before anything
+# is written; the tagged chore(release) commit then adds only the
+# version + changelog metadata this workflow itself generates on
+# top of that verified tree.
+#
+# The chore(release) commit this workflow pushes carries `[skip ci]`
+# so the push back to main doesn't dispatch a redundant CI run — the
+# verify gate below already gated the release on the full suite.
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: "Version bump — auto lets git-cliff decide from the commits"
+        type: choice
+        options: [auto, patch, minor, major]
+        default: auto
+
+env:
+  HUSKY: 0
+  CI: true
+
+# Push the bump commit + tag, create the Release. The built-in
+# GITHUB_TOKEN is sufficient — main takes direct pushes from this
+# workflow's token.
+permissions:
+  contents: write
+
+# One release at a time. A second dispatch queues instead of racing
+# the first one's tag push.
+concurrency:
+  group: release
+
+jobs:
+  release:
+    name: Release
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 3s
+          --health-timeout 3s
+          --health-retries 5
+          --health-start-period 5s
+
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
+
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          # git-cliff walks the full history to classify the
+          # unreleased window.
+          fetch-depth: 0
+
+      - uses: ./.github/actions/setup
+
+      # Verify — the tag is gated on the same checks the `quality`
+      # and `build` gate jobs run. No green, no tag. Duplicated here
+      # rather than `needs:`-chained because workflow_dispatch runs
+      # standalone: this proves the dispatched tree itself, not
+      # whatever the last push-triggered run happened to see. The
+      # bump commit created below adds only version + changelog
+      # metadata on top of this verified tree.
+      - run: npm run lint:migrations
+      - name: Lint
+        env:
+          # Same single-program pin as the quality job — see its
+          # comment for the OOM rationale.
+          NODE_OPTIONS: --max-old-space-size=4096
+        run: |
+          npm run lint:js -- --concurrency=off
+          npm run lint:md
+      - run: npm run format
+      - run: npm run typecheck
+      - run: npm run check:migrations
+      - run: npm run check:env-templates
+      - run: npm run test
+      - name: Build
+        run: npm run build
+        env:
+          # Module-load assertion only — see the build job's comment.
+          BETTER_AUTH_SECRET: ci-build-placeholder-not-used-at-runtime
+
+      - name: Install git-cliff
+        run: |
+          curl -sSL -o /tmp/git-cliff.tar.gz \
+            https://github.com/orhun/git-cliff/releases/download/v2.6.1/git-cliff-2.6.1-x86_64-unknown-linux-gnu.tar.gz
+          tar xzf /tmp/git-cliff.tar.gz -C /tmp
+          mkdir -p "$HOME/.local/bin"
+          install -m 0755 /tmp/git-cliff-*/git-cliff "$HOME/.local/bin/git-cliff"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          "$HOME/.local/bin/git-cliff" --version
+
+      - name: Version, changelog, tag, push
+        env:
+          BUMP: ${{ inputs.bump }}
+        run: |
+          CURRENT=$(node -p "require('./package.json').version")
+          # `auto` lets git-cliff classify the unreleased window per
+          # cliff.toml's commit_parsers (feat → minor, fix/revert →
+          # patch, everything else skips). An explicit level forces
+          # the bump but still no-ops when there are no unreleased
+          # bumpable commits — verified against git-cliff 2.6.1.
+          if [ "$BUMP" = auto ]; then
+            TAG=$(git-cliff --bumped-version)
+          else
+            TAG=$(git-cliff --bump "$BUMP" --bumped-version)
+          fi
+          BARE="${TAG#v}"
+          if [ "$BARE" = "$CURRENT" ]; then
+            echo "::error::No unreleased bumpable commits (still at $CURRENT). Nothing to release."
+            exit 1
+          fi
+          if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+            echo "::error::Tag $TAG already exists. A previous run probably partially completed."
+            exit 1
+          fi
+
+          npm version "$BARE" --no-git-tag-version
+          if [ "$BUMP" = auto ]; then
+            git-cliff --bump --output CHANGELOG.md
+            git-cliff --bump --unreleased --strip header --output RELEASE_NOTES.md
+          else
+            git-cliff --bump "$BUMP" --output CHANGELOG.md
+            git-cliff --bump "$BUMP" --unreleased --strip header --output RELEASE_NOTES.md
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json package-lock.json CHANGELOG.md
+          git commit -m "chore(release): $TAG [skip ci]"
+          # Annotated tag (-a) — `--follow-tags` silently skips
+          # lightweight tags. `--atomic` is server-side
+          # all-or-nothing: main and the tag advance together or not
+          # at all.
+          git tag -a "$TAG" -m "Release $TAG"
+          # Explicit destination ref — HEAD alone would depend on the
+          # checkout having produced a local branch of the same name.
+          git push origin "HEAD:$GITHUB_REF_NAME" --atomic --follow-tags
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+
+      - name: Create GitHub Release (source-only)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$TAG" --title "$TAG" --notes-file RELEASE_NOTES.md

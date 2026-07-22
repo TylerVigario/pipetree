@@ -1,0 +1,1693 @@
+generator client {
+  provider     = "prisma-client"
+  output       = "../generated/prisma"
+  moduleFormat = "esm"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ============================================================================
+// Lookup Tables
+// ============================================================================
+
+/// Submission lifecycle: `draft` while the operator is still entering
+/// data, `submitted` once finalize is called, `archived` after the PM
+/// puts it away. Display labels live in `src/lib/enum-metadata.ts`
+/// (`SubmissionStatusLabel`).
+enum SubmissionStatus {
+  draft
+  submitted
+  archived
+}
+
+/// One concrete typed entry per value, post-CTI — entry type IS the
+/// pipe type, so a single enum drives `SubmissionEntry.entryType` and
+/// `DraftEntry.entryType`. Display labels (`EntryTypeLabel`) and
+/// per-enum behavioral metadata (`EntryTypeMeta`, with a tier-collapsed
+/// `category` field shared by inspection / jetting / cleaning / cleanout
+/// tiers) live in `src/lib/enum-metadata.ts` alongside
+/// `entryTypesByCategory(category)`.
+enum EntryType {
+  mainline_inspection
+  lateral_inspection
+  branch_inspection
+  customer_access
+  mainline_jetting_request
+  lateral_jetting_request
+  branch_jetting_request
+  mainline_jetting
+  lateral_jetting
+  branch_jetting
+  lateral_cleaning
+  branch_cleaning
+  lateral_cleanout_request
+  branch_cleanout_request
+  lateral_cleanout_install
+  branch_cleanout_install
+  traffic_control_request
+  repair_request
+  note
+  address_note
+}
+
+/// Categorizes the role of an attachment for both submission and entry
+/// scopes. Submission scope: `map`, `jsa`, `document`, `other_submission`.
+/// Entry scope: `usa_marks`, `proposed_location`, `access_point`, and the
+/// rest of the per-entry-type category vocabulary. Categories are the
+/// names PMs and operators use to describe what a file IS.
+///
+/// Display labels, descriptions, scope, and per-category allowed-file-types
+/// live in `src/lib/enum-metadata.ts` (`AttachmentCategoryMeta` +
+/// `AttachmentCategoryAllowedFileTypes`). Per-category minimums are
+/// enforced via `SubmissionAttachmentRequirements` /
+/// `EntryAttachmentRequirements` (also in `enum-metadata.ts`).
+/// See docs/platform/attachments.md.
+enum AttachmentCategory {
+  map
+  jsa
+  document
+  other_submission
+  usa_marks
+  proposed_location
+  install_before
+  install_after
+  access_point
+  before_work
+  after_work
+  property_marks
+  damaged_equipment
+  traffic_location
+  other_entry
+}
+
+// AttachmentCategoryFileType (which file types a category accepts) and
+// AttachmentCategoryRequirement (per-entry-type photo minimums) used to
+// be DB tables. Both are closed dev-controlled policy with no
+// operator-editable state, so they now live as code-side maps in
+// `src/lib/enum-metadata.ts`:
+//   - `AttachmentCategoryAllowedFileTypes` (per-category file kinds)
+//   - `SubmissionAttachmentRequirements` + `EntryAttachmentRequirements`
+//     (required-category minimums)
+// See docs/platform/attachments.md.
+
+/// Unified attachment model. Replaces the prior split between
+/// EntryFile (per-entry photos with capture metadata) and SubmissionFile
+/// (per-submission map/JSA/document files). One row covers all three
+/// scopes; the (submissionId, entryId, draftId) triple is the
+/// discriminator:
+///
+///   submission-scoped       → submissionId set; entryId+draftId null
+///   entry-scoped (live)     → submissionId+entryId set; draftId null
+///   entry-scoped (draft)    → submissionId+draftId set; entryId null
+///
+/// submissionId is always set so authorization, deletion cascade, and
+/// "all files for this submission" queries work uniformly without
+/// joining through entry or draft. The exactly-one-of (entryId, draftId)
+/// invariant for entry scope is enforced at write time, not at the
+/// schema level.
+///
+/// Kind-specific metadata lives in 1:1 sidecar tables (ImageMetadata,
+/// PdfMetadata, VideoMetadata) keyed by attachmentId. Absence of a
+/// sidecar means "not applicable to this kind"; presence with null
+/// fields means "applicable but not collected." See
+/// docs/platform/attachments.md.
+model Attachment {
+  id           Int                @id @default(autoincrement())
+  submissionId Int
+  entryId      Int?
+  draftId      Int?
+  category     AttachmentCategory
+  filePath     String
+  fileName     String
+  fileSize     Int
+  fileType     FileType
+  caption      String?
+  /// The chunked-upload session that produced this attachment, when it came
+  /// through the resumable path (null for legacy/direct uploads). Makes
+  /// `/complete` idempotent: a finalize-race loser — or any re-`complete` of
+  /// an already-finalized upload — looks the real attachment up by `uploadId`
+  /// and returns it, instead of guessing "done" without the payload. Unique:
+  /// one upload session yields at most one attachment.
+  uploadId     String?            @unique
+  createdAt    DateTime           @default(now()) @db.Timestamptz(6)
+
+  submission Submission       @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  entry      SubmissionEntry? @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  draft      DraftEntry?      @relation(fields: [draftId], references: [id], onDelete: Cascade)
+
+  imageMetadata ImageMetadata?
+  pdfMetadata   PdfMetadata?
+  videoMetadata VideoMetadata?
+
+  @@index([submissionId])
+  @@index([entryId, createdAt])
+  @@index([draftId, createdAt])
+  @@index([category])
+}
+
+/// Image-kind metadata sidecar. NOT NULL on capturedAt + captureSource
+/// because every image upload sets both — see
+/// docs/entry/photo-capture.md "Capture metadata". Backfilled rows from
+/// the legacy SubmissionFile use createdAt as capturedAt and `library`
+/// as captureSource (best available approximation; the column was never
+/// collected for submission images).
+model ImageMetadata {
+  attachmentId    Int           @id
+  capturedAt      DateTime      @db.Timestamptz(6)
+  captureSource   CaptureSource
+  latitude        Float?
+  longitude       Float?
+  gpsAccuracy     Float?
+  heading         Float?
+  headingAccuracy Float?
+  pitch           Float?
+  orientation     String?
+
+  attachment Attachment @relation(fields: [attachmentId], references: [id], onDelete: Cascade)
+}
+
+/// PDF-kind metadata sidecar. pageCount is NOT NULL because every PDF
+/// has one; populated by server-side probe (pdfjs-dist) at upload time
+/// for new uploads, and by the path-reorg script for migrated rows.
+/// XMP geotag fields are nullable since not every PDF carries them.
+model PdfMetadata {
+  attachmentId Int     @id
+  pageCount    Int
+  title        String?
+  author       String?
+  latitude     Float?
+  longitude    Float?
+
+  attachment Attachment @relation(fields: [attachmentId], references: [id], onDelete: Cascade)
+}
+
+/// Video-kind metadata sidecar. Reserved for future video upload support
+/// — no rows today. durationMs/width/height are NOT NULL because every
+/// video has them; container-level capture tags (iPhone QuickTime) are
+/// nullable.
+model VideoMetadata {
+  attachmentId Int       @id
+  durationMs   Int
+  width        Int
+  height       Int
+  codec        String?
+  capturedAt   DateTime? @db.Timestamptz(6)
+  latitude     Float?
+  longitude    Float?
+
+  attachment Attachment @relation(fields: [attachmentId], references: [id], onDelete: Cascade)
+}
+
+/// Resumable-upload session. Active for the lifetime of a chunked
+/// upload — created on POST /api/uploads/init, populated chunk-by-chunk
+/// via PUT /api/uploads/{uploadId}/{n}, and torn down on
+/// POST /api/uploads/{uploadId}/complete (success) or
+/// DELETE /api/uploads/{uploadId} (cancel) or by the expiry sweep.
+///
+/// `receivedMask` is a bitmask, 1 bit per chunk index (LSB = chunk 0).
+/// Resume probes decode it back into a `receivedChunks: number[]`.
+/// Storing as Bytes keeps the row tiny even for 100-chunk files and
+/// avoids race-prone array updates under concurrent chunk PUTs.
+///
+/// `imageMetadata` is the JSON form of `PhotoCaptureMetadata` collected
+/// at capture time on the client; it rides along on init and lands in
+/// the `ImageMetadata` sidecar at complete time. Non-image uploads
+/// leave it null.
+///
+/// See docs/platform/resumable-uploads.md.
+model UploadSession {
+  id            Int                @id @default(autoincrement())
+  uploadId      String             @unique
+  submissionId  Int
+  scope         String
+  scopeId       Int?
+  category      AttachmentCategory
+  caption       String?
+  fileName      String
+  fileSize      Int
+  fileType      String
+  chunkSize     Int
+  totalChunks   Int
+  receivedMask  Bytes
+  imageMetadata Json?
+  userId        Int
+  /// Client telemetry captured at /init for the abandoned-session sweep
+  /// (crash forensics): requesting browser's User-Agent + the uploader
+  /// tab's black-box id. Diagnostics only — never load-bearing.
+  clientUserAgent String?
+  clientTabId     String?
+  createdAt     DateTime           @default(now()) @db.Timestamptz(6)
+  expiresAt     DateTime           @db.Timestamptz(6)
+
+  submission Submission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  user       User       @relation(fields: [userId], references: [id])
+
+  @@index([expiresAt])
+  @@index([submissionId])
+}
+
+/// Per-upload end-to-end diagnostic trace. Written by POST /complete:
+/// the page-side client ships its lifecycle journey (enqueue → init →
+/// pathway → completing, incl. frozen-resume / auth-park markers) in
+/// the request body; the server adds its own markers (init/complete
+/// timestamps, chunk counts, saveAttachment duration, finalizer).
+/// Rendered by `pipetree uploads:trace <uploadId>`.
+///
+/// Deliberately a sidecar with NO foreign keys: diagnostics must
+/// never block domain deletes, and the rows are TTL-pruned by
+/// `uploads:sweep` (30 days) independent of the attachment lifecycle.
+/// SW-finalized uploads have no clientTrace (the worker doesn't carry
+/// the queue row's journey); the server markers still land.
+model UploadTrace {
+  id              Int      @id @default(autoincrement())
+  uploadId        String   @unique
+  attachmentId    Int?
+  submissionId    Int
+  clientTabId     String?
+  clientUserAgent String?
+  /// Client lifecycle events as shipped with /complete: [{t, e, d?}].
+  clientTrace     Json?
+  /// Server-side markers (initAt, completedAt, receivedChunks,
+  /// totalChunks, fileSize, fileType, saveAttachmentMs, finalizedBy).
+  serverTrace     Json
+  createdAt       DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([createdAt])
+  @@index([submissionId])
+}
+
+/// Three pipe tiers — `mainline`, `lateral`, `branch`. After CTI the
+/// entry type itself encodes the pipe tier, so this enum is no longer
+/// referenced by any column; it lives as a typed identifier for UI
+/// grouping (e.g. "All mainline action tags"), tap segment-key
+/// composition, and pipe-tree query scoping. Display labels live in
+/// `src/lib/enum-metadata.ts` (`PipeTypeLabel`).
+enum PipeType {
+  mainline
+  lateral
+  branch
+}
+
+enum PipeSystem {
+  sewer
+  storm
+}
+
+enum Direction {
+  upstream
+  downstream
+}
+
+enum ResultCode {
+  success
+  questionable
+  unsuccessful
+}
+
+enum CleaningMethod {
+  bladder
+  manual_rodding
+  flex_shaft
+  powered_rodder
+  other
+}
+
+// Jetting nozzle head — optional on jetting resolutions (the operator
+// records which head they ran). Adding a value is a schema edit + migration.
+enum NozzleHead {
+  flusher
+  penetrator
+  chisel
+  rotary
+  root_cutter
+  bottom_cleaner
+}
+
+enum SurfaceType {
+  dirt
+  concrete
+  asphalt
+  landscaping
+  other
+}
+
+// QC status lives per-inspection-type, not on the base SubmissionEntry —
+// only inspection entries go through QC. Nullable on the child: an
+// operator-just-saved inspection has no PM determination yet.
+enum QcStatus {
+  flagged
+  rejected
+  accepted
+}
+
+// Customer-access outcome. Closed dev-set; the operator can't add or
+// rename values at runtime. Postgres enum. The `scheduled`
+// value requires `scheduledReturn`, `contactName`, AND `contactPhone`
+// on CustomerAccess — app-enforced via refineScheduledAccess
+// (src/lib/submissions/entries/shared.ts), not at the DB level.
+enum AccessOutcome {
+  no_answer
+  scheduled
+  denied
+  tag_left
+}
+
+enum FileType {
+  pdf
+  image
+  video
+}
+
+/// Chain-of-custody marker for image attachments — was the photo taken
+/// in the operator's app (`camera`) or selected from the device library
+/// (`library`)? Set by the upload form per docs/entry/photo-capture.md
+/// "Capture metadata". Backfilled rows from the legacy SubmissionFile
+/// import use `library` (the column wasn't collected for those).
+enum CaptureSource {
+  camera
+  library
+}
+
+/// Role hierarchy: `admin` > `manager` > `operator`. Admin+Manager are
+/// collectively "PM+". better-auth's admin plugin reads this column as
+/// a string at runtime; the Postgres enum surfaces as a string in the
+/// Prisma client, so the plugin contract is unaffected. See
+/// docs/platform/auth.md "Role system".
+enum UserRole {
+  admin
+  manager
+  operator
+}
+
+/// Delivery channel for a SentNotification row. Currently only `email`
+/// is wired (see src/lib/notifications/notifications.ts); enum exists
+/// so new channels (sms, push, etc.) land as migrations rather than
+/// string-literal drift.
+enum NotificationChannel {
+  email
+}
+
+// ============================================================================
+// Core Models
+// ============================================================================
+
+model User {
+  id          Int       @id @default(autoincrement())
+  username    String    @unique
+  firstName   String
+  lastName    String
+  email       String    @unique
+  // Set the first time a user completes the invite-acceptance flow
+  // (or backfilled from createdAt for users that predate the flow).
+  // Split from `active` so we can tell "never onboarded" apart from
+  // "admin deactivated" — both would otherwise show as active=false
+  // and the users table couldn't pick the right recovery action.
+  onboardedAt DateTime? @db.Timestamptz(6)
+
+  // better-auth core fields. `name` is the display name (backfilled from
+  // getDisplayName and kept in sync on profile update); `emailVerified`
+  // defaults false until a real verification flow exists; `image` is the
+  // optional profile image url; `displayUsername` is the case-preserved
+  // username from the better-auth username plugin.
+  emailVerified   Boolean @default(false)
+  name            String  @default("")
+  image           String?
+  displayUsername String?
+
+  // better-auth admin plugin fields. `role` is the Postgres UserRole
+  // enum surfaced to the plugin as a string — admin reads/writes it
+  // like any other string column. `banned` / `banReason` / `banExpires`
+  // are plugin schema additions; we don't use the ban features, they're
+  // present for schema compat and stay at defaults.
+  role       UserRole  @default(operator)
+  banned     Boolean   @default(false)
+  banReason  String?
+  banExpires DateTime? @db.Timestamptz(6)
+
+  initials String @unique
+  truckId  Int?
+
+  notifyNewSubmissions Boolean @default(false)
+  notifyReminders      Boolean @default(true)
+
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  truck                      Truck?                   @relation(fields: [truckId], references: [id])
+  submissions                Submission[]
+  collaboratingOn            SubmissionCollaborator[] @relation("CollaboratesOn")
+  addedCollaborators         SubmissionCollaborator[] @relation("AddedCollaborators")
+  // PM-workflow reverse relations — one per inspection typed child
+  // since the PM verification columns live on the typed inspections,
+  // not on the base SubmissionEntry. See entry-storage.md "PM
+  // verification columns" section.
+  mainlineVideoConfirmations MainlineInspection[]     @relation("MainlineInspectionVideoConfirmer")
+  lateralVideoConfirmations  LateralInspection[]      @relation("LateralInspectionVideoConfirmer")
+  branchVideoConfirmations   BranchInspection[]       @relation("BranchInspectionVideoConfirmer")
+  mainlineMapUpdates         MainlineInspection[]     @relation("MainlineInspectionMapUpdater")
+  lateralMapUpdates          LateralInspection[]      @relation("LateralInspectionMapUpdater")
+  branchMapUpdates           BranchInspection[]       @relation("BranchInspectionMapUpdater")
+  sessions                   Session[]
+  accounts                   Account[]
+  uploadSessions             UploadSession[]
+  shareLinks                 ShareLink[]
+}
+
+// better-auth: active login rows. One per device/session. Deleted on
+// logout or admin-forced revocation.
+model Session {
+  id                Int      @id @default(autoincrement())
+  userId            Int
+  token             String   @unique
+  expiresAt         DateTime @db.Timestamptz(6)
+  ipAddress         String?
+  userAgent         String?
+  // Admin plugin: populated when an admin is impersonating another user.
+  // Not currently used but present for schema compat.
+  impersonatedBy    String?
+  // SHA-256 hex of the device cookie value the client held at login.
+  // Checked on every authenticated request — mismatch deletes the
+  // session. Populated via better-auth's session.create.before hook;
+  // nullable so the migration applies cleanly to pre-migration rows
+  // (which are rejected as invalid on their first authenticated read).
+  deviceFingerprint String?  @db.VarChar(64)
+  createdAt         DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt         DateTime @updatedAt @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+// better-auth: per-provider account link. For credential (password) auth,
+// `providerId = "credential"` and `password` holds the argon2id hash.
+// External providers (Google, Microsoft, etc.) populate accessToken and
+// friends. One user can have multiple account rows for multiple providers.
+model Account {
+  id                    Int       @id @default(autoincrement())
+  userId                Int
+  accountId             String
+  providerId            String
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime? @db.Timestamptz(6)
+  refreshTokenExpiresAt DateTime? @db.Timestamptz(6)
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt             DateTime  @updatedAt @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([providerId, accountId])
+}
+
+// better-auth: short-lived tokens for email verification, password reset,
+// magic links, and the eventual invite flow. The `identifier` is usually
+// an email; `value` is the token (or hash of it).
+model Verification {
+  id         Int      @id @default(autoincrement())
+  identifier String
+  value      String
+  expiresAt  DateTime @db.Timestamptz(6)
+  createdAt  DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt  DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([identifier])
+}
+
+model Truck {
+  id           Int      @id @default(autoincrement())
+  name         String   @unique
+  friendlyName String?
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt    DateTime @updatedAt @db.Timestamptz(6)
+
+  users       User[]
+  submissions Submission[]
+}
+
+model Client {
+  id        Int       @id @default(autoincrement())
+  name      String    @unique
+  createdAt DateTime  @default(now()) @db.Timestamptz(6)
+  projects  Project[]
+}
+
+model Project {
+  id       Int     @id @default(autoincrement())
+  name     String  @unique
+  clientId Int
+  active   Boolean @default(true)
+
+  // Project location — pin drop or address-resolved, operators can update until PM+ locks it
+  latitude       Float
+  longitude      Float
+  city           String
+  state          String
+  houseNumber    String? // street number extracted from Places (e.g. "2119")
+  streetName     String? // street name normalized via shortenStreet (e.g. "Floral Ave")
+  address        String? // raw Google Places formatted address — kept for reference, display reconstructs from components
+  placeId        String? // Google Places ID for the project location
+  radius         Float   @default(804.672) // meters (0.5 mi) — used for address autocomplete restriction
+  locationLocked Boolean @default(false)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  client       Client            @relation(fields: [clientId], references: [id])
+  submissions  Submission[]
+  entries      SubmissionEntry[]
+  properties   Property[]
+  mainlineTaps MainlineTap[]
+  branchTaps   BranchTap[]
+
+  @@index([clientId])
+}
+
+model SentNotification {
+  id        Int                       @id @default(autoincrement())
+  type      ScheduledNotificationType
+  recipient String
+  channel   NotificationChannel       @default(email)
+  sentAt    DateTime                  @db.Timestamptz(6)
+
+  @@index([type, recipient, sentAt])
+}
+
+/// Scheduled-notification kinds tracked in SentNotification — values
+/// + display labels live in src/lib/enum-metadata.ts
+/// (`ScheduledNotificationTypeLabel`).
+enum ScheduledNotificationType {
+  warning_reminder
+  late_notification
+}
+
+// Singleton app settings — per-deployment configuration an operator
+// can change at runtime (via /api/settings or the admin UI).
+//
+// ONE row, id = 1, enforced by a CHECK constraint added in the
+// migration. Schema-as-spec: every operator-configurable knob is a
+// column here; adding a setting is ALTER TABLE ADD COLUMN +
+// admin-form field.
+//
+// Discipline: this table is for **per-deployment singleton config**.
+// Per-user prefs live on User. Per-project config lives on Project.
+// Per-entity-anything-with-cardinality-greater-than-1 = its own
+// table. That separation is the kitchen-sink defense.
+
+model Settings {
+  id             Int      @id
+  // Submission cutoff times (HH:MM, system timezone).
+  softCutoffTime String   @default("15:30")
+  hardCutoffTime String   @default("19:30")
+  // Per-deployment branding. Spec: docs/platform/branding.md.
+  appName        String   @default("Pipetree")
+  appShortName   String?
+  appOwner       String?
+  // Operator-uploaded chrome logo. Filename under
+  // STORAGE_PATH/branding/. Null = chrome falls back to bundled
+  // /branding/icon-192.png.
+  logoFile       String?
+  updatedAt      DateTime @updatedAt @db.Timestamptz(6)
+}
+
+// ============================================================================
+// Submissions
+// ============================================================================
+
+model Submission {
+  id          Int              @id @default(autoincrement())
+  /// The work-day: the operator-chosen calendar day the field work was done
+  /// (NOT when it was submitted — that's `submittedAt`). Unique per
+  /// (workDate, userId, projectId). A calendar day (`@db.Date`) — no time
+  /// component, so no TZ ambiguity to misread. Wire format YYYY-MM-DD via the
+  /// `calendarDay` helper; never round-trip it through a JS instant.
+  workDate    DateTime         @db.Date
+  userId      Int
+  truckId     Int
+  projectId   Int
+  status      SubmissionStatus
+  locked      Boolean          @default(false)
+  /// Instant the operator submitted (status → submitted). Null while
+  /// draft. Distinct from `workDate`, the work-day (a calendar day).
+  /// Lateness is DERIVED from `submittedAt` + `workDate` + the
+  /// `hardCutoffTime` setting (see `deriveIsLate` in lib/timezone) —
+  /// there is no stored `isLate`; the moment is the source of truth.
+  submittedAt DateTime?        @db.Timestamptz(6)
+  notes       String?
+  createdAt   DateTime         @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime         @updatedAt @db.Timestamptz(6)
+
+  user           User                     @relation(fields: [userId], references: [id])
+  truck          Truck                    @relation(fields: [truckId], references: [id])
+  project        Project                  @relation(fields: [projectId], references: [id])
+  entries        SubmissionEntry[]
+  drafts         DraftEntry[]
+  attachments    Attachment[]
+  uploadSessions UploadSession[]
+  mainlineTaps   MainlineTap[]
+  branchTaps     BranchTap[]
+  collaborators  SubmissionCollaborator[]
+  shareLinks     ShareLink[]
+
+  @@unique([workDate, userId, projectId])
+  @@index([userId, workDate])
+  @@index([status])
+}
+
+/// Junction table — additional operators with edit access to a
+/// submission beyond its owner. The owner (or PM+) can add
+/// collaborators when creating or editing the submission;
+/// collaborators get the same rights as the owner (edit entries,
+/// drafts, attachments, lock/submit/archive) EXCEPT mutating the
+/// collaborator list itself (which stays owner+PM only). A
+/// collaborator can remove themselves.
+///
+/// Audit trail: `submission_collaborator_added` /
+/// `submission_collaborator_removed` events fire on every mutation.
+/// `addedById` is denormalized on the row for query convenience; the
+/// authoritative actor record is the Event row.
+model SubmissionCollaborator {
+  submissionId Int
+  userId       Int
+  addedById    Int
+  createdAt    DateTime @default(now()) @db.Timestamptz(6)
+
+  submission Submission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  user       User       @relation("CollaboratesOn", fields: [userId], references: [id], onDelete: Cascade)
+  addedBy    User       @relation("AddedCollaborators", fields: [addedById], references: [id])
+
+  @@id([submissionId, userId])
+  /// Reverse lookup: "submissions where I'm a collaborator" — the
+  /// list endpoint's filter walks this.
+  @@index([userId])
+  @@index([addedById])
+}
+
+/// What a share link exposes. Single-valued today; `project` joins it
+/// when project-level sharing lands (the table is target-shaped from
+/// day one so that arrival is additive).
+enum ShareTargetType {
+  submission
+}
+
+/// Public share link — a capability URL granting anonymous, read-only
+/// access to one submission (the log as the operator submitted it; no
+/// QC chrome). The raw 32-byte token appears exactly once, in the
+/// minted URL; only its SHA-256 is stored. Revocation-first lifecycle:
+/// links are indefinite unless the minter explicitly chose an expiry.
+/// See docs/platform/share-links.md.
+model ShareLink {
+  id           Int             @id @default(autoincrement())
+  tokenHash    String          @unique
+  targetType   ShareTargetType @default(submission)
+  submissionId Int
+  createdById  Int
+  createdAt    DateTime        @default(now()) @db.Timestamptz(6)
+  /// Explicit expiry chosen at mint; null = indefinite (revocation is
+  /// the lifecycle, per design). Past-expiry links look identical to
+  /// nonexistent ones from the outside (404).
+  expiresAt    DateTime?       @db.Timestamptz(6)
+  revokedAt    DateTime?       @db.Timestamptz(6)
+  /// View bookkeeping — "did the client actually open it." Updated
+  /// best-effort on each successful public render.
+  lastViewedAt DateTime?       @db.Timestamptz(6)
+  viewCount    Int             @default(0)
+
+  submission Submission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  createdBy  User       @relation(fields: [createdById], references: [id])
+
+  @@index([submissionId])
+  @@index([createdById])
+}
+
+// ============================================================================
+// Audit Event — canonical, append-only state-change log
+// ============================================================================
+
+/// Dotted-namespace action set for `Event.action`. Stored as the
+/// underscore-separated Postgres enum value (`submission_locked`);
+/// display label resolves to the dotted form (`submission.locked`)
+/// via a per-enum label map added by sub-PR 3 alongside the
+/// `recordEvent` helper — same pattern every other dev-controlled
+/// enum follows.
+///
+/// `*_auto_locked` and `*_reopened` are intentionally absent — auto-lock
+/// is `submission_locked` with `actorSource = system`; reopen has no
+/// route that writes it. New entity scopes (user, truck, project,
+/// service_token, settings, draft_entry) get their lifecycle actions
+/// here whether or not those scopes currently audit; sub-PR 4 wires
+/// the producers, sub-PR 1 just declares the closed set.
+enum EventAction {
+  submission_created
+  submission_updated
+  submission_submitted
+  submission_locked
+  submission_unlocked
+  submission_archived
+  submission_unarchived
+  submission_entries_reordered
+  submission_collaborator_added
+  submission_collaborator_removed
+
+  submission_entry_created
+  submission_entry_finalized
+  submission_entry_updated
+  submission_entry_deleted
+  submission_entry_accepted
+  submission_entry_rejected
+  submission_entry_video_received
+  submission_entry_map_updated
+
+  draft_entry_created
+  draft_entry_discarded
+
+  attachment_uploaded
+  attachment_deleted
+
+  user_created
+  user_updated
+  user_role_changed
+  user_activated
+  user_deactivated
+  user_password_changed
+  user_session_created
+  user_session_ended
+
+  truck_created
+  truck_updated
+  truck_activated
+  truck_deactivated
+
+  project_created
+  project_updated
+
+  service_token_created
+  service_token_revoked
+
+  share_link_created
+  share_link_revoked
+
+  settings_updated
+}
+
+/// The kind of entity an `Event` targets. Pairs with `Event.targetId`
+/// to locate the row. The pair is polymorphic on purpose — `targetId`
+/// is not FK-constrained, because the audit must survive parent-entity
+/// deletion (the `submission_entry_deleted` event's `payload` snapshot
+/// is the only record of the deleted entry, and it persists forever).
+enum EventTargetType {
+  submission
+  submission_entry
+  draft_entry
+  attachment
+  user
+  truck
+  project
+  service_token
+  settings
+}
+
+/// How the request that produced the event authenticated.
+enum EventActorSource {
+  session
+  service_token
+  system
+}
+
+/// The canonical audit log. Every state change in the system writes one
+/// row here via `recordEvent()`.
+///
+/// **Append-only at the DB layer.** A `BEFORE UPDATE OR DELETE` trigger
+/// raises an exception; the historical record cannot be silently
+/// rewritten. INSERTs are unrestricted (writer discipline owns the
+/// payload shape).
+///
+/// **No foreign keys, ever.** All three polymorphic identifier
+/// columns — `targetId`, `actorUserId`, `actorTokenId` — are plain
+/// integers. Three reasons, in order of importance:
+///
+///   1. The audit row survives the deletion of anything it references.
+///      A `submission_entry_deleted` event's payload snapshot is the
+///      only surviving record of the deleted entry, and that record
+///      is permanent. Same shape for actor: if a user is ever
+///      hard-deleted (today: never — pipetree's pattern is
+///      `User.active = false`), the audit row keeps the bare id and
+///      renders as "Deleted user #<id>".
+///   2. FK constraints with `SET NULL` would fire as internal UPDATEs
+///      that the append-only trigger refuses. FK with `NO ACTION`
+///      would forbid hard-deletion entirely. No FK sidesteps both.
+///   3. Symmetry — the three columns share one shape, so the
+///      renderer batch-lookup follows one pattern across all of them.
+///
+/// **No render-time denormalization.** Actor display resolves from
+/// current `User` state at read time via a manual `findMany({ where:
+/// id: { in: [...] } })` batch in the audit page. The fallback when
+/// the user row is gone is "Deleted user #<id>" — id stays visible
+/// for forensics.
+///
+/// See `docs/platform/audit.md` for the full audit contract — the
+/// stub lands in this PR alongside this model.
+model Event {
+  /// TypeID-prefixed identifier: `evt_01h2xc...` (UUIDv7 under the
+  /// prefix; k-sortable; prefix-visible in logs). Generated by the
+  /// `recordEvent` helper at write time (sub-PR 3 wires the
+  /// generator); no DB default.
+  id String @id @db.VarChar(64)
+
+  action      EventAction
+  targetType  EventTargetType
+  /// Integer id of the targeted row AT EVENT TIME. NOT a foreign key.
+  /// See model docblock "No foreign keys, ever."
+  targetId    Int
+  actorSource EventActorSource
+
+  /// User the event is attributed to. Plain integer (no FK — see
+  /// model docblock). Null when actorSource is `system` (cron jobs,
+  /// etc.). Renderer resolves the display via current `User` state
+  /// at read time; falls back to "Deleted user #<id>" if the user
+  /// row is gone.
+  actorUserId  Int?
+  /// Service token used to authenticate, if any. Plain integer (no
+  /// FK — see model docblock). Populated only when actorSource is
+  /// `service_token`. Renderer resolves the display via current
+  /// `ServiceToken` state at read time; falls back to "Deleted token
+  /// #<id>" if the token row is gone.
+  actorTokenId Int?
+
+  /// Per-HTTP-request correlation id (TypeID `req_01h...`). All
+  /// events produced by a single request share this value, stamped
+  /// on inbound headers by the Next.js proxy (`src/proxy.ts`) and
+  /// read by `getRequestContext()` via `next/headers`. Null for
+  /// events from outside a request context (cron jobs, CLI).
+  requestId String? @db.VarChar(64)
+
+  /// IP address (IPv4 or IPv6, IPv4-mapped form fits the 45-char cap).
+  /// Captured at the HTTP edge. Null for non-request actors.
+  ip String? @db.Inet
+
+  /// User-Agent string captured at the HTTP edge. Null for non-request
+  /// actors. TEXT (unbounded) — UA strings can be arbitrary length.
+  userAgent String?
+
+  /// Action-specific JSONB payload. Uniform `{ before, after }`
+  /// shape across the CRUD family (Supabase `supa_audit` pattern —
+  /// readers branch on field presence, one access shape across the
+  /// row-state actions):
+  ///
+  ///   `*_created` → `{ after: <full row> }`
+  ///   `*_updated` → `{ before: <full row>, after: <full row> }`
+  ///   `*_deleted` → `{ before: <full row> }`
+  ///                  (this is the deletion log — see sub-PR 7)
+  ///
+  /// Lifecycle (`*_locked`, `*_archived`, etc.) — empty `{}` since
+  /// the action name carries the meaning.
+  ///
+  /// State-machine transitions (`*_accepted`, `*_video_received`,
+  /// etc.) — action-specific shape, often `{ before, after, notes }`
+  /// or just `{ notes }`; per-action Zod schema in sub-PR 3.
+  payload Json
+
+  /// Schema version of `payload`. Bump when an action's payload shape
+  /// changes; readers branch on `(action, payloadVersion)`. Starts at
+  /// 1; per-action evolution tracked in `docs/platform/audit.md`.
+  payloadVersion Int @default(1)
+
+  /// Server-side timestamp at insert. No `occurred_at` split because
+  /// pipetree doesn't accept client-supplied event timestamps today.
+  recordedAt DateTime @default(now()) @db.Timestamptz(6)
+
+  /// Per-target activity feed: "all events on this entity, newest
+  /// first." Used by per-entity drill-in views.
+  @@index([targetType, targetId, recordedAt(sort: Desc)])
+  /// Time-window scans: "events between two dates" (admin global
+  /// audit page with date filter).
+  @@index([recordedAt(sort: Desc)])
+  /// Per-actor feed: "what has this user done lately."
+  @@index([actorUserId, recordedAt(sort: Desc)])
+  /// Per-action filter: "show me every `submission_entry_deleted`
+  /// event" (admin tooling, forensics).
+  @@index([action, recordedAt(sort: Desc)])
+  /// Per-request correlation: "expand all events from this one
+  /// click" (UI grouping).
+  @@index([requestId])
+}
+
+// CTI base. Identity, audit, PM verification, election ordering only.
+// Type-specific data lives in one of the 20 child tables; the
+// `entryType` enum column is the discriminator. See
+// docs/entry/entry-storage.md.
+model SubmissionEntry {
+  id           Int       @id @default(autoincrement())
+  submissionId Int
+  // Denormalized from submission.projectId. Skips the
+  // entry → submission → project double-join on every project-scoped
+  // pipe-tree / project-actions / project-pace query. Maintained on
+  // insert; only updated if a submission's project itself changes.
+  projectId    Int
+  entryType    EntryType
+  sortOrder    Int
+
+  // Free-form note. Optional on every type.
+  notes String?
+
+  // PM-workflow columns (qcStatus/qcNotes/videoReceived*/mapUpdated*)
+  // live on the inspection typed children — they only apply to
+  // inspection entries (3 of 20 entry types). Routes (qc, accept,
+  // verify) and the Review tab read/write directly on those rows.
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  submission          Submission    @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  project             Project       @relation(fields: [projectId], references: [id])
+  mainlineTaps        MainlineTap[]
+  branchTaps          BranchTap[]
+  attachments         Attachment[]
+  /// Inverse of DraftEntry.finalizedAs. When this entry was created
+  /// via draft finalize, the originating draft row stays as a tombstone
+  /// pointing here so a second device's late finalize attempt returns
+  /// 410 Gone with this entry's id. SetNull on entry delete keeps the
+  /// tombstone alive (it still says "gone," just without the entry id).
+  finalizedFromDrafts DraftEntry[]  @relation("DraftFinalization")
+
+  // 1:1 child relations (one will be set per row, matching entryType).
+  // Verbose but lets queries use `include: { mainlineInspection: true }`
+  // and friends cleanly. Most reads start from the child side and
+  // include base, not the other way around.
+  mainlineInspection     MainlineInspection?
+  lateralInspection      LateralInspection?
+  branchInspection       BranchInspection?
+  customerAccess         CustomerAccess?
+  mainlineJettingRequest MainlineJettingRequest?
+  lateralJettingRequest  LateralJettingRequest?
+  branchJettingRequest   BranchJettingRequest?
+  mainlineJetting        MainlineJetting?
+  lateralJetting         LateralJetting?
+  branchJetting          BranchJetting?
+  lateralCleaning        LateralCleaning?
+  branchCleaning         BranchCleaning?
+  lateralCleanoutRequest LateralCleanoutRequest?
+  branchCleanoutRequest  BranchCleanoutRequest?
+  lateralCleanoutInstall LateralCleanoutInstall?
+  branchCleanoutInstall  BranchCleanoutInstall?
+  trafficControlRequest  TrafficControlRequest?
+  repairRequest          RepairRequest?
+  note                   Note?
+  addressNote            AddressNote?
+
+  // Hot-path indexes — see entry-storage.md "Indexes & performance".
+  @@index([submissionId, sortOrder])
+  @@index([projectId, entryType, createdAt(sort: Desc)])
+  @@index([entryType])
+}
+
+// ============================================================================
+// Property — project-scoped address aggregate
+// ============================================================================
+
+/// One row per physical address in a project. Every address-bearing
+/// entry FKs here instead of inlining houseNumber/streetName/lat/lng.
+/// Two unique indexes — placeId-keyed when Google verified, tuple-keyed
+/// fallback for manual-pin addresses. Find-or-create on every write;
+/// see docs/entry/entry-storage.md "Property" section.
+model Property {
+  id          Int      @id @default(autoincrement())
+  projectId   Int
+  houseNumber String
+  /// Stored normalized via normalizeStreet().
+  streetName  String
+  /// Google Places id; null on manual-pin fallback. Backfilled on a
+  /// later autocomplete pick that resolves to the same tuple row.
+  placeId     String?
+  latitude    Float
+  longitude   Float
+  createdAt   DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(6)
+
+  project Project @relation(fields: [projectId], references: [id])
+
+  // Address-bearing children. Populated as needed; most reads start
+  // from the child side and include property.
+  lateralInspections      LateralInspection[]
+  branchInspections       BranchInspection[]
+  customerAccesses        CustomerAccess[]
+  lateralJettingRequests  LateralJettingRequest[]
+  branchJettingRequests   BranchJettingRequest[]
+  lateralJettings         LateralJetting[]
+  branchJettings          BranchJetting[]
+  lateralCleanings        LateralCleaning[]
+  branchCleanings         BranchCleaning[]
+  lateralCleanoutRequests LateralCleanoutRequest[]
+  branchCleanoutRequests  BranchCleanoutRequest[]
+  lateralCleanoutInstalls LateralCleanoutInstall[]
+  branchCleanoutInstalls  BranchCleanoutInstall[]
+  addressNotes            AddressNote[]
+  mainlineTaps            MainlineTap[]
+  branchTaps              BranchTap[]
+
+  @@unique([projectId, placeId])
+  @@unique([projectId, streetName, houseNumber])
+  @@index([projectId])
+}
+
+// ============================================================================
+// Entry-type child tables (CTI children)
+// ============================================================================
+// Each child is 1:1 with SubmissionEntry — child PK == base FK == row id.
+// Cascade delete from base. NOT NULL wherever the type requires it.
+// See docs/entry/entry-storage.md for the per-type field rationale.
+
+model MainlineInspection {
+  id             Int             @id
+  pipeSystem     PipeSystem
+  fromType       AccessPointType
+  fromId         String
+  toType         AccessPointType
+  toId           String
+  direction      Direction
+  isContinuation Boolean         @default(false)
+  distance       Float
+  resultCode     ResultCode
+  /// Inches; operator may not measure on every inspection.
+  depthFrom      Int?
+  depthTo        Int?
+  /// Surface-only inspection — no crawler or push camera was run.
+  /// Distance still measured (walk wheel); result + access points are
+  /// operator judgment. See docs/entry/visual-inspection-mode.md.
+  visualOnly     Boolean         @default(false)
+
+  // PM workflow — inspection-only. See entry-storage.md.
+  qcStatus        QcStatus?
+  qcNotes         String?
+  videoReceivedBy Int?
+  videoReceivedAt DateTime? @db.Timestamptz(6)
+  mapUpdatedBy    Int?
+  mapUpdatedAt    DateTime? @db.Timestamptz(6)
+
+  entry          SubmissionEntry @relation(fields: [id], references: [id], onDelete: Cascade)
+  videoConfirmer User?           @relation("MainlineInspectionVideoConfirmer", fields: [videoReceivedBy], references: [id])
+  mapUpdater     User?           @relation("MainlineInspectionMapUpdater", fields: [mapUpdatedBy], references: [id])
+
+  @@index([pipeSystem])
+  @@index([fromType])
+  @@index([toType])
+  @@index([direction])
+  @@index([resultCode])
+  @@index([qcStatus])
+}
+
+model LateralInspection {
+  id                 Int             @id
+  propertyId         Int
+  /// Building this lateral serves at the Property. Null = implicit
+  /// default building (single-structure lot or unnamed default).
+  building           String?
+  lateralId          String
+  pipeSystem         PipeSystem
+  fromType           AccessPointType
+  fromId             String
+  toType             AccessPointType
+  toId               String
+  direction          Direction
+  isContinuation     Boolean         @default(false)
+  distance           Float
+  resultCode         ResultCode
+  depthFrom          Int?
+  depthTo            Int?
+  /// Surface-only inspection — no crawler or push camera was run.
+  /// Distance still measured (walk wheel); result + access points are
+  /// operator judgment. See docs/entry/visual-inspection-mode.md.
+  visualOnly         Boolean         @default(false)
+  /// Did the operator have to gain permission to reach the property
+  /// access point (locked gate, fenced yard, backyard)? Default false =
+  /// open access; the operator flags only the exception. Roof (RV)
+  /// implies permission and is counted at query time.
+  permissionRequired Boolean         @default(false)
+
+  // PM workflow — inspection-only.
+  qcStatus        QcStatus?
+  qcNotes         String?
+  videoReceivedBy Int?
+  videoReceivedAt DateTime? @db.Timestamptz(6)
+  mapUpdatedBy    Int?
+  mapUpdatedAt    DateTime? @db.Timestamptz(6)
+
+  entry          SubmissionEntry @relation(fields: [id], references: [id], onDelete: Cascade)
+  property       Property        @relation(fields: [propertyId], references: [id])
+  videoConfirmer User?           @relation("LateralInspectionVideoConfirmer", fields: [videoReceivedBy], references: [id])
+  mapUpdater     User?           @relation("LateralInspectionMapUpdater", fields: [mapUpdatedBy], references: [id])
+
+  @@index([propertyId])
+  @@index([propertyId, lateralId])
+  @@index([pipeSystem])
+  @@index([fromType])
+  @@index([toType])
+  @@index([direction])
+  @@index([resultCode])
+  @@index([qcStatus])
+}
+
+model BranchInspection {
+  id                 Int             @id
+  propertyId         Int
+  /// Destination building this branch serves. Independent of the
+  /// parent lateral's building.
+  building           String?
+  lateralId          String
+  branchId           String
+  pipeSystem         PipeSystem
+  fromType           AccessPointType
+  fromId             String
+  toType             AccessPointType
+  toId               String
+  direction          Direction
+  isContinuation     Boolean         @default(false)
+  distance           Float
+  resultCode         ResultCode
+  depthFrom          Int?
+  depthTo            Int?
+  /// Surface-only inspection — no crawler or push camera was run.
+  /// Distance still measured (walk wheel); result + access points are
+  /// operator judgment. See docs/entry/visual-inspection-mode.md.
+  visualOnly         Boolean         @default(false)
+  /// Did the operator have to gain permission to reach the property
+  /// access point (locked gate, fenced yard, backyard)? Default false =
+  /// open access; the operator flags only the exception. Roof (RV)
+  /// implies permission and is counted at query time.
+  permissionRequired Boolean         @default(false)
+
+  // PM workflow — inspection-only.
+  qcStatus        QcStatus?
+  qcNotes         String?
+  videoReceivedBy Int?
+  videoReceivedAt DateTime? @db.Timestamptz(6)
+  mapUpdatedBy    Int?
+  mapUpdatedAt    DateTime? @db.Timestamptz(6)
+
+  entry          SubmissionEntry @relation(fields: [id], references: [id], onDelete: Cascade)
+  property       Property        @relation(fields: [propertyId], references: [id])
+  videoConfirmer User?           @relation("BranchInspectionVideoConfirmer", fields: [videoReceivedBy], references: [id])
+  mapUpdater     User?           @relation("BranchInspectionMapUpdater", fields: [mapUpdatedBy], references: [id])
+
+  @@index([propertyId])
+  @@index([propertyId, lateralId, branchId])
+  @@index([pipeSystem])
+  @@index([fromType])
+  @@index([toType])
+  @@index([direction])
+  @@index([resultCode])
+  @@index([qcStatus])
+}
+
+model CustomerAccess {
+  id              Int           @id
+  propertyId      Int
+  /// The instant the access was attempted. The operator enters a time of
+  /// day; the client combines it with the submission's work-day (in the
+  /// project TZ) into this instant, so the moment is self-contained — no
+  /// work-date lookup needed to know when the attempt happened.
+  attemptedAt     DateTime      @db.Timestamptz(6)
+  outcome         AccessOutcome
+  /// Required only when outcome = 'scheduled'. App-enforced.
+  scheduledReturn DateTime?     @db.Timestamptz(6)
+  contactName     String?
+  contactPhone    String?
+
+  entry    SubmissionEntry @relation(fields: [id], references: [id], onDelete: Cascade)
+  property Property        @relation(fields: [propertyId], references: [id])
+
+  @@index([propertyId])
+  @@index([outcome])
+}
+
+model MainlineJettingRequest {
+  id           Int             @id
+  pipeSystem   PipeSystem
+  fromType     AccessPointType
+  fromId       String
+  toType       AccessPointType
+  toId         String
+  reason       String
+  dewatering   Boolean         @default(false)
+  plugRequired Boolean         @default(false)
+
+  entry SubmissionEntry @relation(fields: [id], references: [id], onDelete: Cascade)
+
+  @@index([pipeSystem])
+  @@index([fromType])
+  @@index([toType])
+}
+
+model LateralJettingRequest {
+  id           Int             @id
+  propertyId   Int
+  lateralId    String
+  // Point-to-point spec, mirroring LateralInspection. Required + explicit:
+  // every new entry specifies the access-point pair (enforced at the zod
+  // layer via refineAccessPointPair AND, with the defaults now dropped, at
+  // the DB level — a NOT NULL with no default fails an omitted insert).
+  // The whole-line run M→F was the expand-phase backfill default; it was
+  // dropped in the contract migration once the expand release deployed.
+  // pipeSystem is sewer (laterals are sewer-only today; the form fixes it).
+  pipeSystem   PipeSystem
+  fromType     AccessPointType
+  fromId       String
+  toType       AccessPointType
+  toId         String
+  reason       String
+  dewatering   Boolean         @default(false)
+  plugRequired Boolean         @default(false)
+
+  entry    SubmissionEntry @relation(fields: [id], references: [id], onDelete: Cascade)
+  property Property        @relation(fields: [propertyId], references: [id])
+
+  @@index([propertyId])
+  @@index([propertyId, lateralId])
+}
+
+model BranchJettingRequest {
+  id           Int             @id
+  propertyId   Int
+  lateralId    String
+  branchId     String
+  // Point-to-point spec, mirroring BranchInspection. Required + explicit:
+  // every new entry specifies the access-point pair (enforced at the zod
+  // layer via refineAccessPointPair AND, with the defaults now dropped, at
+  // the DB level). The whole-branch run B→F was the expand-phase backfill
+  // default; it was dropped in the contract migration once the expand
+  // release deployed. Backfilled legacy rows carry a blank fromId on the B
+  // end until re-entered. pipeSystem is sewer (the form fixes it).
+  pipeSystem   PipeSystem
+  fromType     AccessPointType
+  fromId       String
+  toType       AccessPointType
+  toId         String
+  reason       String
+  dewatering   Boolean         @default(false)
+  plugRequired Boolean         @default(false)
+
+  entry    SubmissionEntry @relation(fields: [id], references: [id], onDelete: Cascade)
+  property Property        @relation(fields: [propertyId], references: [id])
+
+  @@index([propertyId])
+  @@index([propertyId, lateralId, branchId])
+}
+
+model MainlineJetting {
+  id          Int             @id
+  pipeSystem  PipeSystem
+  fromType    AccessPointType
+  fromId      String
+  toType      AccessPointType
+  toId        String
+  passes      Int
+  plugUsed    Boolean         @default(false)
+  // resultCode is the operator's read on the run (Clean / Maybe / Needs
+  // more), not the pipe's efficacy — that's the follow-up inspection's job.
+  resultCode  ResultCode
+  // Optional jetting parameters — the operator records them when known.
+  pressurePsi Int? // PSI
+  flowGpm     Int? // gallons per minute
+  nozzleHead  NozzleHead?
+
+  entry SubmissionEntry @relation(fields: [id], references: [id], onDelete: Cascade)
+
+  @@index([pipeSystem])
+  @@index([fromType])
+  @@index([toType])
+  @@index([resultCode])
+}
+
+model LateralJetting {
+  id          Int         @id
+  propertyId  Int
+  lateralId   String
+  passes      Int
+  plugUsed    Boolean     @default(false)
+  // Operator's read on the run (Clean / Maybe / Needs more), not efficacy.
+  resultCode  ResultCode
+  // Optional jetting parameters — recorded when known.
+  pressurePsi Int? // PSI
+  flowGpm     Int? // gallons per minute
+  nozzleHead  NozzleHead?
+
+  entry    SubmissionEntry @relation(fields: [id], references: [id], onDelete: Cascade)
+  property Property        @relation(fields: [propertyId], references: [id])
+
+  @@index([propertyId])
+  @@index([propertyId, lateralId])
+  @@index([resultCode])
+}
+
+model BranchJetting {
+  id          Int         @id
+  propertyId  Int
+  lateralId   String
+  branchId    String
+  passes      Int
+  plugUsed    Boolean     @default(false)
+  // Operator's read on the run (Clean / Maybe / Needs more), not efficacy.
+  resultCode  ResultCode
+  // Optional jetting parameters — recorded when known.
+  pressurePsi Int? // PSI
+  flowGpm     Int? // gallons per minute
+  nozzleHead  NozzleHead?
+
+  entry    SubmissionEntry @relation(fields: [id], references: [id], onDelete: Cascade)
+  property Property        @relation(fields: [propertyId], references: [id])
+
+  @@index([propertyId])
+  @@index([propertyId, lateralId, branchId])
+  @@index([resultCode])
+}
+
+model LateralCleaning {
+  id             Int            @id
+  propertyId     Int
+  lateralId      String
+  cleaningMethod CleaningMethod
+  resultCode     ResultCode
+
+  entry    SubmissionEntry @relation(fields: [id], references: [id], onDelete: Cascade)
+  property Property        @relation(fields: [propertyId], references: [id])
+
+  @@index([propertyId])
+  @@index([propertyId, lateralId])
+  @@index([cleaningMethod])
+  @@index([resultCode])
+}
+
+model BranchCleaning {
+  id             Int            @id
+  propertyId     Int
+  lateralId      String
+  branchId       String
+  cleaningMethod CleaningMethod
+  resultCode     ResultCode
+
+  entry    SubmissionEntry @relation(fields: [id], references: [id], onDelete: Cascade)
+  property Property        @relation(fields: [propertyId], references: [id])
+
+  @@index([propertyId])
+  @@index([propertyId, lateralId, branchId])
+  @@index([cleaningMethod])
+  @@index([resultCode])
+}
+
+model LateralCleanoutRequest {
+  id           Int         @id
+  propertyId   Int
+  lateralId    String
+  /// Inches.
+  lateralDepth Int
+  surfaceType  SurfaceType
+  reason       String
+
+  entry    SubmissionEntry @relation(fields: [id], references: [id], onDelete: Cascade)
+  property Property        @relation(fields: [propertyId], references: [id])
+
+  @@index([propertyId])
+  @@index([propertyId, lateralId])
+  @@index([surfaceType])
+}
+
+model BranchCleanoutRequest {
+  id           Int         @id
+  propertyId   Int
+  lateralId    String
+  branchId     String
+  lateralDepth Int
+  surfaceType  SurfaceType
+  reason       String
+
+  entry    SubmissionEntry @relation(fields: [id], references: [id], onDelete: Cascade)
+  property Property        @relation(fields: [propertyId], references: [id])
+
+  @@index([propertyId])
+  @@index([propertyId, lateralId, branchId])
+  @@index([surfaceType])
+}
+
+model LateralCleanoutInstall {
+  id              Int    @id
+  propertyId      Int
+  lateralId       String
+  installLocation String
+  /// Inches.
+  depth           Int?
+  materials       String
+
+  entry    SubmissionEntry @relation(fields: [id], references: [id], onDelete: Cascade)
+  property Property        @relation(fields: [propertyId], references: [id])
+
+  @@index([propertyId])
+  @@index([propertyId, lateralId])
+}
+
+model BranchCleanoutInstall {
+  id              Int    @id
+  propertyId      Int
+  lateralId       String
+  branchId        String
+  installLocation String
+  depth           Int?
+  materials       String
+
+  entry    SubmissionEntry @relation(fields: [id], references: [id], onDelete: Cascade)
+  property Property        @relation(fields: [propertyId], references: [id])
+
+  @@index([propertyId])
+  @@index([propertyId, lateralId, branchId])
+}
+
+model TrafficControlRequest {
+  id         Int             @id
+  pipeSystem PipeSystem
+  /// Single access point — TC is needed to work in/around one specific
+  /// mainline access point (manhole, catch basin), not a segment.
+  accessType AccessPointType
+  accessId   String
+  reason     String
+
+  entry SubmissionEntry @relation(fields: [id], references: [id], onDelete: Cascade)
+
+  @@index([pipeSystem])
+  @@index([accessType])
+}
+
+model RepairRequest {
+  id                Int    @id
+  /// What broke (e.g. "Aries launcher").
+  equipmentAffected String
+  /// What's wrong with it.
+  description       String
+
+  entry SubmissionEntry @relation(fields: [id], references: [id], onDelete: Cascade)
+}
+
+model Note {
+  id   Int    @id
+  text String
+
+  entry SubmissionEntry @relation(fields: [id], references: [id], onDelete: Cascade)
+}
+
+model AddressNote {
+  id         Int    @id
+  propertyId Int
+  text       String
+
+  entry    SubmissionEntry @relation(fields: [id], references: [id], onDelete: Cascade)
+  property Property        @relation(fields: [propertyId], references: [id])
+
+  @@index([propertyId])
+}
+
+// Draft entries — loose storage for in-progress work.
+// No FK constraints on form data. Data stored as JSON blob matching
+// the form state. Finalized into a proper SubmissionEntry when the
+// operator saves. Drafts can also own EntryFile photos, which get
+// reassigned to the finalized SubmissionEntry during finalize (see
+// EntryFile model). Discarding a draft cascades to its photos.
+/// Transient UI state cache for in-progress entries. Not a data
+/// record — nothing outside the submission editor reads it. The
+/// `data` column holds the entire form state as a JSON blob
+/// (resultCode, qcStatus, pipeSystem, the `<Type>Input` shape for the
+/// matching `entryType` enum value, etc.); the blob is the only
+/// source of truth for a draft's shape. The editor parses it on
+/// load, auto-save writes it back, and finalize copies the fields
+/// out into a proper SubmissionEntry row before the draft is deleted.
+model DraftEntry {
+  id                 Int       @id @default(autoincrement())
+  submissionId       Int
+  /// Which typed entry this draft will finalize as. The finalize
+  /// route (typed POST with `fromDraftId`) requires the URL's type
+  /// to match this column — a draft can't silently change type.
+  entryType          EntryType
+  sortOrder          Int
+  /// Typed form state for `entryType` — a partial `<Type>Input`
+  /// plus the base fields the editor collects. jsonb, no column
+  /// schema. See docs/entry/entry-form.md § Form state contract.
+  data               Json
+  /// Set on finalize. Non-null = the SubmissionEntry id the draft was
+  /// finalized into. Stays so a second device's late finalize attempt
+  /// can return 410 Gone with the entry id (per
+  /// docs/entry/multi-device-editing.md § "Draft POST (finalize) —
+  /// 404 → 410 distinction"). Cleared by the entry's onDelete: SetNull.
+  finalizedAsEntryId Int?
+  createdAt          DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt          DateTime  @updatedAt @db.Timestamptz(6)
+  /// Unified soft-delete marker — set on BOTH finalize and discard,
+  /// so the delta endpoint has one cursor (`removedAt > since`).
+  /// Active-draft queries filter `removedAt IS NULL`. Distinguishing
+  /// finalize-vs-discard reads `finalizedAsEntryId` (non-null →
+  /// finalized; null + removedAt non-null → discarded).
+  removedAt          DateTime? @db.Timestamptz(6)
+
+  submission  Submission       @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  /// Set on finalize so the row knows which entry it became. SetNull
+  /// on entry delete (the entry is gone, but the tombstone stays so
+  /// second-device finalize attempts still see the gone state without
+  /// the original entry id).
+  finalizedAs SubmissionEntry? @relation("DraftFinalization", fields: [finalizedAsEntryId], references: [id], onDelete: SetNull)
+  attachments Attachment[]
+
+  @@index([submissionId])
+  @@index([entryType])
+  @@index([finalizedAsEntryId])
+  /// Delta-endpoint cursor: `WHERE submissionId = X AND removedAt > since`.
+  @@index([submissionId, removedAt])
+}
+
+/// Mainline-tap obligation: full / pl / nr. Set on taps where
+/// `branchId IS NULL` — the operator declared a lateral connection
+/// at the destination address with this obligation level.
+enum TapObligationLevel {
+  full
+  pl
+  nr
+}
+
+/// Branch-tap obligation: requested / not_requested. Set on taps
+/// where `branchId IS NOT NULL` — the operator discovered a branch
+/// and either wants it traced (Requested) or flagged as out-of-scope
+/// (NotRequested). Distinct from TapObligationLevel because the
+/// semantic is different: branches don't have property-line markers.
+enum BranchTapObligationLevel {
+  requested
+  not_requested
+}
+
+/// Mainline-declaring tap: a tap declared by a mainline inspection
+/// against the mainline pipe run. Replaced the `branchId IS NULL`
+/// half of the legacy Tap union-table. Schema-level
+/// guarantees: `obligationLevel` is non-null (the column has nowhere
+/// else to live in this shape).
+model MainlineTap {
+  id              Int                @id @default(autoincrement())
+  entryId         Int
+  submissionId    Int
+  projectId       Int
+  propertyId      Int
+  /// Destination building the tap anchors at. Independent of any
+  /// parent inspection's building. Null = implicit default building.
+  building        String?
+  lateralId       String             @default("L1")
+  /// Footage along the parent mainline run where the tap was recorded.
+  location        Float
+  obligationLevel TapObligationLevel
+  createdAt       DateTime           @default(now()) @db.Timestamptz(6)
+
+  entry      SubmissionEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  submission Submission      @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  project    Project         @relation(fields: [projectId], references: [id])
+  property   Property        @relation(fields: [propertyId], references: [id])
+
+  @@index([projectId])
+  @@index([propertyId, lateralId])
+  @@index([entryId])
+  @@index([submissionId])
+}
+
+/// Branch-declaring tap: a tap declared by a lateral or branch
+/// inspection against the parent lateral. Replaced the
+/// `branchId IS NOT NULL` half of the legacy Tap union-table.
+/// Schema-level guarantees: `branchId` is non-null (the
+/// column is the identity of the branch this tap declares),
+/// `branchObligationLevel` is non-null.
+model BranchTap {
+  id                    Int                      @id @default(autoincrement())
+  entryId               Int
+  submissionId          Int
+  projectId             Int
+  propertyId            Int
+  /// Destination building the tap anchors at. Independent of any
+  /// parent inspection's building. Null = implicit default building.
+  building              String?
+  lateralId             String                   @default("L1")
+  branchId              String
+  /// Footage along the parent lateral run where the tap was recorded.
+  location              Float
+  branchObligationLevel BranchTapObligationLevel @default(requested)
+  createdAt             DateTime                 @default(now()) @db.Timestamptz(6)
+
+  entry      SubmissionEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  submission Submission      @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  project    Project         @relation(fields: [projectId], references: [id])
+  property   Property        @relation(fields: [propertyId], references: [id])
+
+  @@index([projectId])
+  @@index([propertyId, lateralId])
+  @@index([propertyId, lateralId, branchId])
+  @@index([entryId])
+  @@index([submissionId])
+}
+
+// ============================================================================
+// Access Point Types
+// ============================================================================
+
+/// Endpoint type for inspection / mainline-action segments and the
+/// traffic-control request access point. Behavioral metadata
+/// (display label, `requiresId`, pipe-type + system applicability
+/// flags) lives in `src/lib/enum-metadata.ts` (`AccessPointTypeMeta`).
+enum AccessPointType {
+  MH
+  CO
+  CB
+  M
+  F
+  B
+  PL
+  CAP
+  EWZ
+  // Roof vent — the push-camera entry point for a roof inspection.
+  // Lateral/branch + sewer only. Its presence as a from/to endpoint is
+  // the conclusive signal an inspection was run from the roof.
+  RV
+}
+
+// ============================================================================
+// Service Tokens
+// ============================================================================
+
+model ServiceToken {
+  id         Int       @id @default(autoincrement())
+  name       String
+  keyHash    String    @unique
+  keyPrefix  String
+  lastUsedAt DateTime? @db.Timestamptz(6)
+  expiresAt  DateTime? @db.Timestamptz(6)
+  active     Boolean   @default(true)
+  createdAt  DateTime  @default(now()) @db.Timestamptz(6)
+
+  @@index([keyPrefix])
+}

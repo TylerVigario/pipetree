@@ -1,0 +1,71 @@
+# Branch-naming gate. Mirrors the type set commitlint accepts on
+# commits + PR titles (see .commitlintrc.js), plus `integration` for
+# the multi-PR-series integration-branch pattern (see CLAUDE.md
+# "Multi-PR series"). Catches "I forgot the type/" or "wrong-case
+# slug" before it reaches origin.
+#
+# Reads stdin per the git pre-push protocol — one line per ref being
+# pushed, format `<local_ref> <local_sha> <remote_ref> <remote_sha>`.
+# Validates each remote_ref's short name independently, so:
+#   - `git push origin feat/foo:bad-name` IS caught (bad remote name)
+#   - Pushing while checked out on a malformed branch you aren't
+#     pushing is NOT blocked (only refs being pushed are checked)
+#   - Deletes (all-zero local_sha) skip the check
+#   - main pushes skip the check (release bot pushes chore(release)
+#     directly to main from the release workflow)
+#
+# Bypass for one push: git push --no-verify. Don't make a habit of it.
+
+valid='^(feat|fix|refactor|perf|ci|build|docs|test|chore|revert|integration)/[a-z0-9]+(-[a-z0-9]+)*$'
+
+while read -r local_ref local_sha remote_ref remote_sha; do
+  # Delete refs have local_sha = 40 zeros. Nothing to validate.
+  case "$local_sha" in
+    0000000000000000000000000000000000000000) continue ;;
+  esac
+
+  # Only validate branch pushes (refs/heads/...). Tags, notes, etc.
+  # skip the convention check.
+  case "$remote_ref" in
+    refs/heads/*) branch="${remote_ref#refs/heads/}" ;;
+    *) continue ;;
+  esac
+
+  [ "$branch" = "main" ] && continue
+
+  if ! echo "$branch" | grep -Eq "$valid"; then
+    echo "error: branch name '$branch' doesn't match the convention." >&2
+    echo "" >&2
+    echo "Expected: <type>/<slug>" >&2
+    echo "  type: feat | fix | refactor | perf | ci | build | docs | test | chore | revert | integration" >&2
+    echo "  slug: kebab-case — starts and ends with [a-z0-9], single dashes only" >&2
+    echo "" >&2
+    echo "Examples:" >&2
+    echo "  feat/realtime-ws-transport" >&2
+    echo "  ci/actionlint-always-runs" >&2
+    echo "  chore/consolidate-dev-scripts" >&2
+    echo "  integration/tap-split    (multi-PR series target; see CLAUDE.md)" >&2
+    echo "" >&2
+    echo "Rename: git branch -m <new-name>" >&2
+    echo "Bypass once: git push --no-verify" >&2
+    exit 1
+  fi
+done
+
+# Verify-before-sharing checks. Pre-commit runs only the fast layer
+# (lint-staged); the slower typecheck + unit tests live here so they
+# only fire once per push instead of once per commit. CI is the
+# authoritative gate; this hook is local fail-fast.
+#
+# `set -e`: typecheck failure must block the push even if a later
+# command (test:unit) succeeds. Without it, only test:unit's exit
+# status would propagate to git → typecheck failures silently
+# letting bad pushes through. The branch-name while-loop above is
+# fine under set -e because conditional contexts (if/while/&&) don't
+# trigger the exit.
+set -e
+
+node --run typecheck
+node --run check:migrations
+node --run check:env-templates
+node --run test:unit

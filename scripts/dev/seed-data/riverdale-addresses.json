@@ -1,0 +1,308 @@
+[
+  {
+    "houseNumber": "3253",
+    "streetName": "W Tiger Ave",
+    "building": null,
+    "formatted": "3253 W Tiger Ave, Riverdale, CA 93656, USA",
+    "placeId": "ChIJ6Q-WBYuTlIARR__YoEJAU7M",
+    "latitude": 36.4253126,
+    "longitude": -119.8559614
+  },
+  {
+    "houseNumber": "3266",
+    "streetName": "W Tiger Ave",
+    "building": null,
+    "formatted": "3266 W Tiger Ave, Riverdale, CA 93656, USA",
+    "placeId": "ChIJHzbEDYuTlIARt2XuiM6DyEw",
+    "latitude": 36.4257138,
+    "longitude": -119.8560913
+  },
+  {
+    "houseNumber": "3280",
+    "streetName": "W Tiger Ave",
+    "building": null,
+    "formatted": "3280 W Tiger Ave, Riverdale, CA 93656, USA",
+    "placeId": "ChIJ6YP3EouTlIARNeqfJaV9qzk",
+    "latitude": 36.4257389,
+    "longitude": -119.8563479
+  },
+  {
+    "houseNumber": "3281",
+    "streetName": "W Tiger Ave",
+    "building": null,
+    "formatted": "3281 W Tiger Ave, Riverdale, CA 93656, USA",
+    "placeId": "ChIJGS55EIuTlIARZzd30ux84Ek",
+    "latitude": 36.4252842,
+    "longitude": -119.8563551
+  },
+  {
+    "houseNumber": "3292",
+    "streetName": "W Tiger Ave",
+    "building": null,
+    "formatted": "3292 W Tiger Ave, Riverdale, CA 93656, USA",
+    "placeId": "ChIJc5ahFIuTlIAR9ez6YHmcVPY",
+    "latitude": 36.42574370000001,
+    "longitude": -119.8565923
+  },
+  {
+    "houseNumber": "3293",
+    "streetName": "W Tiger Ave",
+    "building": null,
+    "formatted": "3293 W Tiger Ave, Riverdale, CA 93656, USA",
+    "placeId": "ChIJR-hJF4uTlIAReCRL7_r9ncc",
+    "latitude": 36.4252811,
+    "longitude": -119.8565844
+  },
+  {
+    "houseNumber": "3304",
+    "streetName": "W Tiger Ave",
+    "building": null,
+    "formatted": "3304 W Tiger Ave, Riverdale, CA 93656, USA",
+    "placeId": "ChIJtxc2FYuTlIARLfqn1I2qCR4",
+    "latitude": 36.4257158,
+    "longitude": -119.8568387
+  },
+  {
+    "houseNumber": "3305",
+    "streetName": "W Tiger Ave",
+    "building": null,
+    "formatted": "3305 W Tiger Ave, Riverdale, CA 93656, USA",
+    "placeId": "ChIJNT44FouTlIAR9MO4YzIFJu0",
+    "latitude": 36.4253315,
+    "longitude": -119.8568461
+  },
+  {
+    "houseNumber": "3318",
+    "streetName": "W Tiger Ave",
+    "building": null,
+    "formatted": "3318 W Tiger Ave, Riverdale, CA 93656, USA",
+    "placeId": "ChIJNzyPP4uTlIARsIWr_dW5Ixs",
+    "latitude": 36.4256667,
+    "longitude": -119.8570602
+  },
+  {
+    "houseNumber": "3319",
+    "streetName": "W Tiger Ave",
+    "building": null,
+    "formatted": "3319 W Tiger Ave, Riverdale, CA 93656, USA",
+    "placeId": "ChIJ14zLPYuTlIARYoLkUSCYql4",
+    "latitude": 36.4253266,
+    "longitude": -119.8570901
+  },
+  {
+    "houseNumber": "3334",
+    "streetName": "W Tiger Ave",
+    "building": null,
+    "formatted": "3334 W Tiger Ave, Riverdale, CA 93656, USA",
+    "placeId": "ChIJN7ROR4uTlIARZoJBNddD9zE",
+    "latitude": 36.4256822,
+    "longitude": -119.85732
+  },
+  {
+    "houseNumber": "3335",
+    "streetName": "W Tiger Ave",
+    "building": null,
+    "formatted": "3335 W Tiger Ave, Riverdale, CA 93656, USA",
+    "placeId": "ChIJo0T9O4uTlIAROg016Uc2-es",
+    "latitude": 36.4253076,
+    "longitude": -119.8573404
+  },
+  {
+    "houseNumber": "3262",
+    "streetName": "W Luna Dr",
+    "building": null,
+    "formatted": "3262 W Luna Dr, Riverdale, CA 93656, USA",
+    "placeId": "ChIJR6JEcIuTlIARHS-vIVaYK68",
+    "latitude": 36.4264909,
+    "longitude": -119.8560747
+  },
+  {
+    "houseNumber": "3265",
+    "streetName": "W Luna Dr",
+    "building": null,
+    "formatted": "3265 W Luna Dr, Riverdale, CA 93656, USA",
+    "placeId": "ChIJA0fBcouTlIARnetI336tYy4",
+    "latitude": 36.4260311,
+    "longitude": -119.8561147
+  },
+  {
+    "houseNumber": "3279",
+    "streetName": "W Luna Dr",
+    "building": null,
+    "formatted": "3279 W Luna Dr, Riverdale, CA 93656, USA",
+    "placeId": "ChIJeXSmbYuTlIAR1-TanSSZuRg",
+    "latitude": 36.4260685,
+    "longitude": -119.8563463
+  },
+  {
+    "houseNumber": "3286",
+    "streetName": "W Luna Dr",
+    "building": null,
+    "formatted": "3286 W Luna Dr, Riverdale, CA 93656, USA",
+    "placeId": "ChIJA5CHZYuTlIAR5bcTyz0qRp8",
+    "latitude": 36.4264782,
+    "longitude": -119.856414
+  },
+  {
+    "houseNumber": "3291",
+    "streetName": "W Luna Dr",
+    "building": null,
+    "formatted": "3291 W Luna Dr, Riverdale, CA 93656, USA",
+    "placeId": "ChIJPyz1a4uTlIAR6brsahXrXuM",
+    "latitude": 36.4260511,
+    "longitude": -119.8565729
+  },
+  {
+    "houseNumber": "3296",
+    "streetName": "W Luna Dr",
+    "building": null,
+    "formatted": "3296 W Luna Dr, Riverdale, CA 93656, USA",
+    "placeId": "ChIJq81GZouTlIARb1BX7OB_LaA",
+    "latitude": 36.4264923,
+    "longitude": -119.8566944
+  },
+  {
+    "houseNumber": "3303",
+    "streetName": "W Luna Dr",
+    "building": null,
+    "formatted": "3303 W Luna Dr, Riverdale, CA 93656, USA",
+    "placeId": "ChIJywQjaouTlIARCDRSh4QaYN0",
+    "latitude": 36.4260362,
+    "longitude": -119.8568215
+  },
+  {
+    "houseNumber": "3306",
+    "streetName": "W Luna Dr",
+    "building": null,
+    "formatted": "3306 W Luna Dr, Riverdale, CA 93656, USA",
+    "placeId": "ChIJ2TybZ4uTlIARBawnNuwAQs8",
+    "latitude": 36.4264872,
+    "longitude": -119.8568709
+  },
+  {
+    "houseNumber": "3316",
+    "streetName": "W Luna Dr",
+    "building": null,
+    "formatted": "3316 W Luna Dr, Riverdale, CA 93656, USA",
+    "placeId": "ChIJpSevXYuTlIARp12rwQ-vqX0",
+    "latitude": 36.4264936,
+    "longitude": -119.8570587
+  },
+  {
+    "houseNumber": "3317",
+    "streetName": "W Luna Dr",
+    "building": null,
+    "formatted": "3317 W Luna Dr, Riverdale, CA 93656, USA",
+    "placeId": "ChIJIT0mQouTlIARQXHrEQboqmo",
+    "latitude": 36.4260266,
+    "longitude": -119.8570692
+  },
+  {
+    "houseNumber": "3328",
+    "streetName": "W Luna Dr",
+    "building": null,
+    "formatted": "3328 W Luna Dr, Riverdale, CA 93656, USA",
+    "placeId": "ChIJVf7oW4uTlIARcuFhS9eE8og",
+    "latitude": 36.4264856,
+    "longitude": -119.857305
+  },
+  {
+    "houseNumber": "21305",
+    "streetName": "Haslam Ave",
+    "building": null,
+    "formatted": "21305 Haslam Ave, Riverdale, CA 93656, USA",
+    "placeId": "EioyMTMwNSBIYXNsYW0gQXZlLCBSaXZlcmRhbGUsIENBIDkzNjU2LCBVU0EiMhIwChQKEgl1-ymr8pOUgBHQ9J95t3ChSBC5pgEqFAoSCdOCvUztk5SAEezA4yTjWe-g",
+    "latitude": 36.4308373,
+    "longitude": -119.8583928
+  },
+  {
+    "houseNumber": "21320",
+    "streetName": "Haslam Ave",
+    "building": null,
+    "formatted": "21320 Haslam Ave, Riverdale, CA 93656, USA",
+    "placeId": "EioyMTMyMCBIYXNsYW0gQXZlLCBSaXZlcmRhbGUsIENBIDkzNjU2LCBVU0EiMhIwChQKEgl1-ymr8pOUgBHR9J95t3ChSBDIpgEqFAoSCdOCvUztk5SAEezA4yTjWe-g",
+    "latitude": 36.4308373,
+    "longitude": -119.8583928
+  },
+  {
+    "houseNumber": "21321",
+    "streetName": "Haslam Ave",
+    "building": null,
+    "formatted": "21321 Haslam Ave, Riverdale, CA 93656, USA",
+    "placeId": "EioyMTMyMSBIYXNsYW0gQXZlLCBSaXZlcmRhbGUsIENBIDkzNjU2LCBVU0EiMhIwChQKEgl1-ymr8pOUgBHQ9J95t3ChSBDJpgEqFAoSCdOCvUztk5SAEezA4yTjWe-g",
+    "latitude": 36.4308373,
+    "longitude": -119.8583928
+  },
+  {
+    "houseNumber": "21333",
+    "streetName": "Haslam Ave",
+    "building": null,
+    "formatted": "21333 Haslam Ave, Riverdale, CA 93656, USA",
+    "placeId": "EioyMTMzMyBIYXNsYW0gQXZlLCBSaXZlcmRhbGUsIENBIDkzNjU2LCBVU0EiMhIwChQKEgl1-ymr8pOUgBHQ9J95t3ChSBDVpgEqFAoSCdOCvUztk5SAEezA4yTjWe-g",
+    "latitude": 36.4308373,
+    "longitude": -119.8583928
+  },
+  {
+    "houseNumber": "21347",
+    "streetName": "Haslam Ave",
+    "building": null,
+    "formatted": "21347 Haslam Ave, Riverdale, CA 93656, USA",
+    "placeId": "EioyMTM0NyBIYXNsYW0gQXZlLCBSaXZlcmRhbGUsIENBIDkzNjU2LCBVU0EiMhIwChQKEgl1-ymr8pOUgBHQ9J95t3ChSBDjpgEqFAoSCdOCvUztk5SAEezA4yTjWe-g",
+    "latitude": 36.4308373,
+    "longitude": -119.8583928
+  },
+  {
+    "houseNumber": "21361",
+    "streetName": "Haslam Ave",
+    "building": null,
+    "formatted": "21361 Haslam Ave, Riverdale, CA 93656, USA",
+    "placeId": "EioyMTM2MSBIYXNsYW0gQXZlLCBSaXZlcmRhbGUsIENBIDkzNjU2LCBVU0EiMhIwChQKEgl1-ymr8pOUgBHQ9J95t3ChSBDxpgEqFAoSCdOCvUztk5SAEezA4yTjWe-g",
+    "latitude": 36.4308373,
+    "longitude": -119.8583928
+  },
+  {
+    "houseNumber": "21285",
+    "streetName": "S Feland Ave",
+    "building": null,
+    "formatted": "21285 S Feland Ave, Riverdale, CA 93656, USA",
+    "placeId": "ChIJnZ8Dd4uTlIAR01ZeZau6DRY",
+    "latitude": 36.4265618,
+    "longitude": -119.8558547
+  },
+  {
+    "houseNumber": "21295",
+    "streetName": "S Feland Ave",
+    "building": null,
+    "formatted": "21295 S Feland Ave, Riverdale, CA 93656, USA",
+    "placeId": "ChIJbWHTcIuTlIARz2kb9MlA-AQ",
+    "latitude": 36.426458,
+    "longitude": -119.8558543
+  },
+  {
+    "houseNumber": "21304",
+    "streetName": "S Feland Ave",
+    "building": null,
+    "formatted": "21304 S Feland Ave, Riverdale, CA 93656, USA",
+    "placeId": "ChIJ_fv8oYuTlIAR6xKmJBAREbw",
+    "latitude": 36.4262049,
+    "longitude": -119.8551601
+  },
+  {
+    "houseNumber": "21325",
+    "streetName": "S Feland Ave",
+    "building": null,
+    "formatted": "21325 S Feland Ave, Riverdale, CA 93656, USA",
+    "placeId": "ChIJtZJUc4uTlIARXhQ7mEDHb3c",
+    "latitude": 36.4260436,
+    "longitude": -119.8558571
+  },
+  {
+    "houseNumber": "21341",
+    "streetName": "S Feland Ave",
+    "building": null,
+    "formatted": "21341 S Feland Ave, Riverdale, CA 93656, USA",
+    "placeId": "ChIJ70IIDIuTlIARuzRgJr4VuCw",
+    "latitude": 36.425761,
+    "longitude": -119.8558504
+  }
+]

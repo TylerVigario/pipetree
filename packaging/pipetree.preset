@@ -1,0 +1,37 @@
+# Preset policy for pipetree's app-internal timers.
+#
+# %systemd_post (which the spec's %post scriptlet invokes via
+# systemd-update-helper install-system-units) consults this file to
+# decide what to do with each listed unit on first install. Without an
+# entry here, the system-wide default — `disable *` on Fedora — takes
+# effect and %systemd_post is a no-op for those units. The "schedules
+# are load-bearing" claim in deployment.md is only true with this file
+# shipped.
+#
+# Listed: the four app-internal cron timers. Their schedules are
+# correctness-critical (notification timing, cutoff enforcement,
+# orphan-upload GC, orphan-file/draft retention sweep), so they
+# enable on first install and respect operator `systemctl disable
+# <unit>` decisions on subsequent upgrades.
+#
+# NOT listed:
+#   - pipetree.service — the main web service. Activation is gated
+#     on `pipetree setup` having written /etc/sysconfig/pipetree with
+#     required values (DATABASE_URL, BETTER_AUTH_SECRET, etc.). Letting
+#     the preset enable it would start an unconfigured service on
+#     first install. Operator runs setup; setup enables the service.
+#   - pipetree-upgrade.path — opt-in by operator design. Falls through
+#     to the system default (disable), which is the correct behavior.
+#   - pipetree-migrate.service / pipetree-seed.service /
+#     pipetree-upgrade.service — oneshots with no [Install] section.
+#     They're invoked by `pipetree upgrade`, never enabled directly.
+#
+# 50- prefix: standard mid-range priority slot for app-vendor presets.
+# Distro / sysadmin presets sit at 90- or higher and would override
+# this — that's intentional, gives the deployer a way to override
+# without editing the package's preset.
+
+enable pipetree-notifications-dispatch.timer
+enable pipetree-uploads-sweep.timer
+enable pipetree-submissions-lock-overdue.timer
+enable pipetree-files-sweep.timer

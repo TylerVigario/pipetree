@@ -1,0 +1,107 @@
+[Unit]
+Description=Apply pipetree upgrade (migrate + seed + restart)
+Documentation=https://github.com/Vigario-Technology-Solutions/pipetree
+
+[Service]
+Type=oneshot
+# Run as root because the unit invokes systemctl to drive three
+# constituent units in sequence (migrate, seed, try-restart). The
+# pipetree CLI is invoked only indirectly via those units; this unit
+# itself only runs systemctl. Each invoked unit runs as the pipetree
+# service user via its own User= directive.
+#
+# Pre-upgrade DB safety snapshot is NOT in this chain — that's taken
+# by the RPM's %pre scriptlet (before file replacement, using the
+# outgoing CLI). By the time this orchestration runs, the safety
+# net is already on disk at /var/backups/pipetree/.
+#
+# ExecStartPre=systemctl daemon-reload closes a race against the
+# upgrade.path inotify trigger: dnf writes the new
+# /usr/share/pipetree/package.json mid-transaction, the Path unit's
+# PathChanged fires immediately and starts this service, but
+# %posttrans (which the spec uses to daemon-reload) hasn't executed
+# yet. Without this pre-step the auto-orchestrated run would drive
+# whatever migrate/seed/main unit-file definitions systemd had cached
+# pre-upgrade — wrong on any release that changes hardening, env, or
+# ExecStart. Lives in the unit graph rather than in the app: the
+# canonical fix is ordering, not in-app belt-and-suspenders.
+ExecStartPre=/usr/bin/systemctl daemon-reload
+# Three-step orchestration via systemctl — each invokes a unit that
+# runs with its own User= + hardening. The wrapping pipetree
+# upgrade CLI command this used to call has been retired; the
+# wrapper added no value over the raw systemctl chain.
+#
+# Each ExecStart= runs sequentially as a single Type=oneshot pass;
+# any non-zero exit fails the unit and subsequent steps don't run.
+#
+#   1. migrate.service      prisma migrate deploy
+#   2. seed.service         bin/seed.js (singleton Settings upsert)
+#   3. pipetree.service     try-restart (no-op if not active)
+ExecStart=/usr/bin/systemctl start pipetree-migrate.service
+ExecStart=/usr/bin/systemctl start pipetree-seed.service
+ExecStart=/usr/bin/systemctl try-restart pipetree.service
+# No Restart= directive on purpose. If any step fails — most
+# commonly a migration errored — blindly retrying would hide the
+# problem. Operator investigates via
+# `systemctl status pipetree-upgrade.service` (which step failed)
+# and the per-step journals: `journalctl -u pipetree-migrate` for
+# the schema step, `journalctl -u pipetree-seed` for the seed step,
+# and `journalctl -u pipetree` for the try-restart fallout. This
+# unit's own journal only shows the systemctl invocations, not the
+# inner work — each constituent unit runs in its own scope. Fix the
+# cause, then manually re-run
+# `sudo systemctl start pipetree-upgrade.service`. If migrate
+# failed, the pre-upgrade DB snapshot from %pre is at
+# /var/backups/pipetree/pipetree-upgrade-from-<old-ver>-<ts>.db.dump.
+TimeoutStartSec=infinity
+
+# Hardening. The unit runs as root because it shells out to
+# systemctl, but the only work it does is daemon-reload + three
+# systemctl starts. Each invoked unit runs as the pipetree service
+# user via its own User= directive and has its own appropriate
+# hardening. This unit never writes to the filesystem, never needs
+# CAP_SYS_*, never needs raw network. The narrow posture matches
+# that surface and rejects accidental capability escalation if the
+# systemctl binary is ever replaced or compromised.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+RemoveIPC=true
+# UMask only — PrivateUsers=true would break the systemctl/dnf
+# orchestration this unit performs as root (user namespace remap
+# breaks privileged operations).
+UMask=0077
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictSUIDSGID=true
+RestrictNamespaces=true
+RestrictRealtime=true
+LockPersonality=true
+# systemctl talks to PID 1 over its private socket (/run/systemd/private)
+# and to the system bus — both AF_UNIX. NSS/udev lookups don't fire on
+# the paths this unit exercises (daemon-reload + start + try-restart on
+# units we own), so AF_NETLINK is unnecessary.
+RestrictAddressFamilies=AF_UNIX
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged
+# All capabilities dropped. systemctl driving units we own
+# (daemon-reload, start, try-restart) goes through PID 1 over the
+# private socket — PID 1 enforces auth, the caller doesn't need
+# CAP_KILL. The migrate/seed/main units run as the pipetree service
+# user via their own User= directives.
+CapabilityBoundingSet=
+AmbientCapabilities=
+
+# No [Install] section. This unit is triggered by
+# pipetree-upgrade.path (when the operator opts into auto-
+# orchestration) or invoked directly by an operator running
+# `sudo systemctl start pipetree-upgrade.service`. It must
+# not run at boot — the upgrade step is tied to RPM transactions and
+# operator intent, not to system startup.

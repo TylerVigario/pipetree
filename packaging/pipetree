@@ -1,0 +1,57 @@
+#!/bin/bash
+#
+# /usr/bin/pipetree — CLI wrapper for pipetree.
+#
+# Sources the same two-layer env the systemd units use (canonical
+# defaults plus optional operator override), then exec's node-24
+# against the bundled CLI core. Lets operators run `sudo pipetree
+# <subcommand>` without knowing about the env-file paths.
+#
+# `set -a` auto-exports every assignment until `set +a`. Sourcing
+# the env files (each VAR=value line is an assignment) exports the
+# vars into node's process environment. Turning auto-export off
+# before exec keeps the flag from leaking into node.
+
+set -e
+
+# Two invocation modes:
+#
+#   1. Shell-interactive (operator):  `sudo pipetree <cmd>`
+#      The user's environment has no DATABASE_URL etc. — this script
+#      sources both env files itself so node sees them.
+#
+#   2. systemd-invoked (e.g. pipetree-uploads-sweep.service,
+#      pipetree-notifications-dispatch.service,
+#      pipetree-submissions-lock-overdue.service):
+#      ExecStart=/usr/bin/pipetree ... is reached after systemd loads
+#      both EnvironmentFile= lines as root and drops to User=pipetree.
+#      DATABASE_URL is already in our env. The sysconfig file at
+#      0640 root:pipetree is also readable to the service user via
+#      group membership, but re-sourcing is wasted work when the
+#      env is already populated.
+#
+# DATABASE_URL is the discriminator: required at startup (validated
+# by src/lib/runtime-config.ts) and not something the user would
+# accidentally have in their interactive shell env. If it's set,
+# trust it and skip the file-source path entirely.
+if [ -z "${DATABASE_URL:-}" ]; then
+    # Shell-interactive path. Source the two-layer env. If the
+    # operator override file exists but isn't readable, fail fast
+    # with a directive instead of a confusing "Permission denied"
+    # deep inside the source line.
+    if [ -f /etc/sysconfig/pipetree ] \
+            && [ ! -r /etc/sysconfig/pipetree ]; then
+        echo "pipetree: cannot read /etc/sysconfig/pipetree — \
+run with sudo." >&2
+        exit 1
+    fi
+
+    set -a
+    . /usr/lib/pipetree/default.env
+    if [ -f /etc/sysconfig/pipetree ]; then
+        . /etc/sysconfig/pipetree
+    fi
+    set +a
+fi
+
+exec /usr/bin/node-24 /usr/share/pipetree/bin/pipetree.js "$@"

@@ -1,0 +1,21 @@
+[Unit]
+Description=pipetree — submissions:lock-overdue hourly
+Documentation=https://github.com/Vigario-Technology-Solutions/pipetree
+
+[Timer]
+# Hourly. The job runs against the project's hard cutoff timestamp —
+# a one-hour scan resolution is enough to catch cutoff crossings
+# before the operator's next interactive session.
+OnCalendar=hourly
+# Persistent=false because catch-up runs are worthless here. If the
+# host was offline through the cutoff, the next normal tick handles
+# anything still pending; there's no value in firing four backed-up
+# runs in a row on boot.
+Persistent=false
+# Small jitter — same rationale as the notifications-dispatch timer.
+# Decouples the hourly fire from the :00 cron load other timers and
+# anacron-style jobs pile onto; effective cadence (1h) unchanged.
+RandomizedDelaySec=60s
+
+[Install]
+WantedBy=timers.target

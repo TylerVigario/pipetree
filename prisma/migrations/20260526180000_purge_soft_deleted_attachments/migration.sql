@@ -1,0 +1,18 @@
+-- Hard-delete the soft-deleted Attachment rows ahead of the
+-- column drop in a follow-up migration. The retention
+-- window the soft-delete enabled was vestigial — deleted images
+-- don't come back (no trash UI, no restore endpoint, no undo
+-- flow). All `deletedAt IS NOT NULL` rows are user-invisible
+-- already; purging them now makes the reader-site filter removal
+-- (this PR) safe to ship.
+--
+-- The audit Event row for each (action = 'attachment_deleted',
+-- payload.before snapshot) survives the row's deletion — Event
+-- has no FK on targetId, deliberate per the audit substrate
+-- design. No audit information is lost.
+--
+-- On-disk file blobs for these rows orphan on disk. The prior
+-- behavior already kept them around indefinitely (cleanup only
+-- happened at parent submission deletion). Operator
+-- cleans these up manually or waits for the planned retention sweep.
+DELETE FROM "Attachment" WHERE "deletedAt" IS NOT NULL;

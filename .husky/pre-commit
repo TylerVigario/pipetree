@@ -1,0 +1,35 @@
+# Fast-feedback layer only: lint + format on the staged subset. The
+# slower checks (typecheck + unit tests) moved to .husky/pre-push so
+# commits stay cheap. The canonical split is:
+#   pre-commit  → instant-feedback per-file checks (lint, format)
+#   pre-push    → verify-before-sharing checks (typecheck, tests)
+# Bypass once: git commit --no-verify (don't make a habit of it).
+#
+# `set -e`: any command failure aborts the hook with that command's
+# exit code. Without it, the LAST command's status would be returned
+# to git — masking earlier failures (lint-staged fails but the
+# defensive re-add succeeds → commit allowed; lint-staged success
+# but empty STAGED → `[` returns 1 → commit blocked). set -e gives
+# git the right answer in both cases.
+set -e
+
+# Snapshot the originally-staged file list BEFORE lint-staged runs so
+# we can defensively re-add them afterward. lint-staged is supposed
+# to re-stage files its formatters modified ("Updating Git index
+# again"), but that step has occasionally failed silently on Windows
+# — prettier reformats the working tree, lint-staged doesn't add the
+# new content, and the commit captures the pre-format version with
+# the reformat sitting unstaged in the working tree. The git history
+# shows the wrong content; the next `git status` reveals the
+# diff after the fact. Filtering ACM (Added / Copied / Modified)
+# leaves out deletions/renames since lint-staged handles those fine.
+STAGED=$(git diff --cached --name-only --diff-filter=ACM)
+
+npx lint-staged
+
+# Re-stage everything that was originally staged. `if [...]` form
+# (not `[ -n "$STAGED" ] && ...`) so an empty STAGED doesn't make the
+# whole script exit with `[`'s status of 1 under `set -e`.
+if [ -n "$STAGED" ]; then
+  echo "$STAGED" | xargs git add --
+fi

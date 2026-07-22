@@ -1,0 +1,62 @@
+[Unit]
+Description=pipetree — files:sweep (reap stale drafts + unlink orphan blobs)
+Documentation=https://github.com/Vigario-Technology-Solutions/pipetree
+After=network-online.target postgresql.service
+Wants=network-online.target postgresql.service
+
+[Service]
+Type=oneshot
+User=pipetree
+Group=pipetree
+WorkingDirectory=/usr/share/pipetree
+EnvironmentFile=/usr/lib/pipetree/default.env
+EnvironmentFile=-/etc/sysconfig/pipetree
+Environment=NODE_ENV=production
+Environment=HOME=/var/lib/pipetree
+ExecStart=/usr/bin/pipetree files:sweep
+# Storage walks can take a while on big trees — give it plenty of
+# headroom. Steady-state empty case is fast (one DB query + a walk
+# that finds nothing to unlink).
+TimeoutStartSec=30min
+
+# StateDirectory exposes /var/lib/pipetree (where STORAGE_PATH lives
+# by default). The sweep both reads (walk) and unlinks files there.
+StateDirectory=pipetree
+
+# Hardening posture — same shape as pipetree-uploads-sweep.service.
+# Both are pipetree-user CLI runs against the local DB + the storage
+# tree.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+RemoveIPC=true
+PrivateUsers=true
+UMask=0077
+
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+
+RestrictSUIDSGID=true
+RestrictNamespaces=true
+RestrictRealtime=true
+LockPersonality=true
+ProtectProc=invisible
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+
+SystemCallArchitectures=native
+SystemCallFilter=@system-service @network-io
+SystemCallFilter=~@privileged
+SystemCallFilter=@chown
+
+CapabilityBoundingSet=
+AmbientCapabilities=
+
+# No [Install] section. Triggered exclusively by
+# pipetree-files-sweep.timer. Auto-enabled via the .preset shipped
+# alongside the other app-internal timers.

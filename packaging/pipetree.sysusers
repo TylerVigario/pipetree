@@ -1,0 +1,11 @@
+# systemd-sysusers spec for pipetree.
+#
+# Loaded by systemd-sysusers --replace=/usr/lib/sysusers.d/<name>.conf
+# during RPM %pre (via the %sysusers_create_package macro) — creates
+# the user/group declaratively. The macro generates an unquoted
+# heredoc, which means bash performs command substitution on backtick
+# content in the file body. Do not use backticks here; use plain
+# inline text instead. Format columns:
+#
+#   Type  Name      ID  GECOS                        Home                Shell
+u         pipetree  -   "pipetree service account"   /var/lib/pipetree   /sbin/nologin

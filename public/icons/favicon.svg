@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!--
+    Pipetree favicon — simplified "single manhole" variant.
+
+    The full schematic icon (icon.svg) has too much detail for 16-32px
+    favicons (multiple donuts + lines collapse into mush). The favicon
+    collapses to a single large manhole donut so the silhouette stays
+    legible at favicon sizes while preserving the same visual language.
+  -->
+  <rect width="512" height="512" rx="96" fill="#1e3a5f" />
+  <circle cx="256" cy="256" r="160" fill="#ffffff" />
+  <circle cx="256" cy="256" r="64" fill="#1e3a5f" />
+</svg>

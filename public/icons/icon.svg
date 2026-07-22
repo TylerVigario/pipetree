@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!--
+    Pipetree app icon — "top-down inspection schematic".
+
+    A central manhole (donut: white ring + navy hole) anchors a
+    horizontal mainline that passes through to two smaller manholes on
+    each side, with one lateral dropping down to a single solid address
+    tap. The donut shape is what makes it read as a manhole top viewed
+    from above (rather than a generic node) — the dark inner reads as
+    the actual hole going down.
+
+    Designed within a 410px-diameter centered safe zone so the artwork
+    survives both iOS rounding and Android maskable cropping.
+  -->
+  <rect width="512" height="512" rx="96" fill="#1e3a5f" />
+
+  <!-- Pipes (drawn first; manhole donuts and tap dot cover endpoints) -->
+  <g stroke="#ffffff" stroke-width="36" stroke-linecap="round" fill="none">
+    <line x1="100" y1="240" x2="412" y2="240" />
+    <line x1="256" y1="240" x2="256" y2="412" />
+  </g>
+
+  <!-- End manholes — small donuts on each side of the mainline -->
+  <circle cx="100" cy="240" r="36" fill="#ffffff" />
+  <circle cx="100" cy="240" r="14" fill="#1e3a5f" />
+  <circle cx="412" cy="240" r="36" fill="#ffffff" />
+  <circle cx="412" cy="240" r="14" fill="#1e3a5f" />
+
+  <!-- Central manhole — the visual anchor, larger donut at the junction -->
+  <circle cx="256" cy="240" r="56" fill="#ffffff" />
+  <circle cx="256" cy="240" r="22" fill="#1e3a5f" />
+
+  <!-- Address tap at lateral end — solid dot, no hole, distinguishes from manholes -->
+  <circle cx="256" cy="412" r="28" fill="#ffffff" />
+</svg>

@@ -1,0 +1,17 @@
+[Unit]
+Description=Watch for pipetree RPM upgrades
+Documentation=https://github.com/Vigario-Technology-Solutions/pipetree
+
+[Path]
+# package.json's version field bumps on every release. PathChanged
+# fires on close-after-write, so this catches the moment dnf has
+# finished writing the new file. The trigger invokes
+# pipetree-upgrade.service which chains three steps via systemctl:
+# migrate, seed, try-restart main. The pre-upgrade DB snapshot is
+# captured separately by the RPM's %pre scriptlet (before file
+# replacement), independent of this path-fired orchestration.
+PathChanged=/usr/share/pipetree/package.json
+Unit=pipetree-upgrade.service
+
+[Install]
+WantedBy=multi-user.target

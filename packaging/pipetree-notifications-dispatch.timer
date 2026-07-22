@@ -1,0 +1,24 @@
+[Unit]
+Description=pipetree — notifications:dispatch every minute
+Documentation=https://github.com/Vigario-Technology-Solutions/pipetree
+
+[Timer]
+# Every minute. Late-submission warning emails + late-notification
+# emails are time-sensitive against the project's hard cutoff; the
+# minute-grained cadence is what makes warnings useful (a 5-minute
+# poll would miss the first 4 minutes of every threshold crossing).
+OnCalendar=*:0/1
+# Persistent=false because catch-up on missed runs is worthless for
+# this unit — a notification 6 hours late isn't a notification,
+# it's noise. If the host was offline, the next normal tick handles
+# anything still pending.
+Persistent=false
+# Small jitter decouples the firing instant from the minute boundary
+# that the rest of the host's :00 cron load piles onto. Less than the
+# cadence, so the effective rate (1/min) is unchanged; the value of
+# decorrelating from journald flush + other timers is independent of
+# replica count and applies on a single-host deploy.
+RandomizedDelaySec=10s
+
+[Install]
+WantedBy=timers.target
