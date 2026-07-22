@@ -19,9 +19,9 @@
  * This is intentionally NOT "is the RPM installed on this host"
  * (`existsSync("/usr/lib/pipetree/default.env")`) — that check
  * conflates two different questions and breaks the dev-on-prod-host
- * workflow that meekserver supports: the dev checkout's CLI / dev
- * server run on a host where the RPM also exists would otherwise
- * detect the RPM and operate on prod state.
+ * workflow: a dev checkout's CLI / dev server run on a host where
+ * the RPM is also installed would otherwise detect the RPM and
+ * operate on prod state.
  *
  * The narrow prefix (`/usr/share/pipetree/` rather than `/usr/`) is
  * tied to the spec: a hand-rolled deployment under a different
