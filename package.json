@@ -1,6 +1,6 @@
 {
   "name": "pipetree",
-  "version": "2.126.3",
+  "version": "2.126.4",
   "description": "Operations platform for crossbore CCTV pipe inspection — Next.js 16 + Postgres via Prisma, real-time SSE transport for the submission editor.",
   "author": "Tyler Vigario <admin@tylervigario.com>",
   "license": "AGPL-3.0-or-later",
