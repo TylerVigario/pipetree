@@ -614,26 +614,30 @@ no auto-fire on push, no tag-push trigger. A maintainer dispatches
 it; the `bump` input defaults to `auto` (git-cliff classifies the
 unreleased conventional commits per `cliff.toml`'s
 `commit_parsers`), with explicit `patch` / `minor` / `major`
-overrides.
+overrides. The workflow:
 
-Releasing takes two deliberate acts, dispatch and merge, because the
-version bump reaches `main` the same way every other change does — as
-a pull request. `main` is protected by the `main-protection` ruleset
-(committed at `.github/rulesets/main-protection.json`) with no bypass
-actors; nothing pushes it directly, the release bot included.
+1. Runs the full check suite (lint, format, typecheck, migration + env checks, tests, build) on the dispatched tree. No green, no tag. The tagged `chore(release)` commit adds only version + changelog metadata on top of the verified tree.
+2. Determines the next version via `git-cliff --bumped-version`; errors out when the unreleased window contains no bumpable commits.
+3. Updates `package.json`, regenerates `CHANGELOG.md` + `RELEASE_NOTES.md`, commits `chore(release): v<version> [skip ci]`, annotated-tags (`git tag -a`), pushes commit + tag atomically.
+4. Creates a source-only GitHub Release. No distribution artifact is attached — RPM builds happen downstream from the tag (see "Model").
 
-1. **Dispatch** — the `propose` job computes the next version (`git-cliff --bumped-version` on `auto`, or npm's semver math when a level is given), writes `package.json` + `package-lock.json`, prepends the new `CHANGELOG.md` section, and pushes a `chore/release-<version>` branch. It writes nothing to `main` and opens no PR: GitHub doesn't run `pull_request` workflows for a PR opened by `GITHUB_TOKEN`, so a bot-opened release PR could never satisfy its own required checks. The run summary carries a one-tap compare link with the title pre-filled.
-2. **Review** — the release PR is gated by the same `quality` + `build` + `Validate PR title` checks as any other change, running against the exact tree that will be tagged. That's why the release workflow carries no copy of the check suite. Curate the changelog section here if the generated entries need editing; the Release notes are extracted from `CHANGELOG.md` as merged.
-3. **Merge** — the squash-merge is the human gate. Its commit subject (`chore(release): <version>`) is what triggers the `publish` job.
-4. **Publish** — `publish` verifies that the subject's version matches `package.json`, creates the annotated tag, and cuts a source-only GitHub Release from the changelog section. No distribution artifact is attached — RPM builds happen downstream from the tag (see "Model"). Re-running it after a partial failure is a no-op once the tag exists.
+**`main` is blocked; the release bot is the only writer.** The
+`main-protection` ruleset (payload at
+`.github/rulesets/main-protection.json`) requires a pull request for
+every update to `main`, and its single bypass actor is the
+`pipetree-release-bot` GitHub App. Step 3's push lands because the
+workflow authenticates as that App via
+`actions/create-github-app-token`; GitHub does not permit the built-in
+`GITHUB_TOKEN` to bypass a ruleset, so a workflow holding only
+`contents: write` cannot write `main` no matter how it's configured.
 
-Tags are immutable once created: the `release-tags-immutable` ruleset
-(`.github/rulesets/release-tags.json`) blocks updating or deleting
-`v*`, for everyone. Creation is unrestricted, which is what lets
-`publish` tag with the built-in token and no bypass. A movable tag
-would let one version number name two different sets of bits — the
-exact confusion version numbers exist to prevent when a downstream
-pipeline builds an RPM from a tag.
+Operationally the release therefore depends on three things outside the
+tree: the App installed on this repository with Contents: read & write,
+the `APP_ID` and `APP_PRIVATE_KEY` repository secrets, and the bypass
+entry on the ruleset. Drop any one of them and the workflow runs green
+through its verify gate, then fails at the push. Those two secrets are
+the real protection boundary on `main` — whoever holds them can write
+it.
 
 Bump magnitude per the Angular type set (matching `.commitlintrc.js`
 and `cliff.toml`):
@@ -644,11 +648,13 @@ and `cliff.toml`):
 | `fix`, `revert` | patch |
 | `refactor`, `perf`, `ci`, `build`, `docs`, `test`, `chore` | none (no release) |
 
-To release a window that holds only no-bump types — a `chore(deps)`
-security update, say — dispatch with an explicit `patch` / `minor` /
-`major` level. That path computes the version with npm rather than
-git-cliff's classification, so it forces the release without an empty
-`fix:` commit staged to trick the bump logic.
+To release a skip-only window — one holding nothing but `chore`,
+`docs`, `ci` and friends, which git-cliff refuses to bump — land a
+commit with a bumpable type, typically a `fix` describing why the
+release is warranted, then dispatch the workflow. It goes through a
+pull request like any other change (`main` takes no human pushes), and
+since a PR needs a diff it can't be `--allow-empty`: make it a real
+one-line change and let the type carry the intent into the changelog.
 
 **Four Node-major pins, gate enforces two.** `.nvmrc` +
 `package.json#engines.node` (the two the gate's

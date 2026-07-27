@@ -47,7 +47,9 @@ Prereqs: Node 24, Postgres 16+ on `localhost:5432`, a Google Maps API key (serve
 
 ## Branching
 
-Nobody commits directly to `main` — not contributors, not the maintainer, not the release workflow. The `main-protection` ruleset rejects direct pushes server-side, so the version bump for a release travels as an ordinary pull request too (see [Versioning + tagging in docs/deployment.md](docs/deployment.md#versioning--tagging)). Always branch first.
+Contributors don't commit directly to `main`. Always branch first — the `main-protection` ruleset rejects direct pushes server-side, so there's no way around it. The sole exception is the `pipetree-release-bot` App, which is the ruleset's only bypass actor and exists to land the `chore(release)` commit and tag from the human-dispatched Release workflow. No human account can push `main`, maintainer included.
+
+The ruleset's payload is committed at [`.github/rulesets/main-protection.json`](.github/rulesets/main-protection.json): rulesets are per-repository GitHub-side config that doesn't travel with the tree, so it lives here to be restorable and auditable.
 
 Branch names match the regex `^(feat|fix|refactor|perf|ci|build|docs|test|chore|revert)/[a-z0-9]+(-[a-z0-9]+)*$`. The type prefix matches the [commit type](#commits) of the work you're doing. Examples:
 
@@ -60,8 +62,6 @@ Branch names match the regex `^(feat|fix|refactor|perf|ci|build|docs|test|chore|
 The `pre-push` hook enforces this format and rejects pushes to non-conforming branch names.
 
 `main` is linear-only. Pull rebases (`pull.rebase=true` + `rebase.autoStash=true` set globally is recommended). No merge commits on `main`. No force-push on `main`.
-
-Those aren't conventions you're trusted to remember — they're enforced. The ruleset requires a pull request, requires the three status checks below to pass, requires linear history, and blocks force-pushes and branch deletion, with no bypass actors. Its JSON is committed at [`.github/rulesets/main-protection.json`](.github/rulesets/main-protection.json), because per-repo rulesets vanish silently when a repository is recreated or forked; if you're hardening a fork, apply that file.
 
 ## Commits
 
@@ -103,7 +103,7 @@ Once a commit lands in `main` (via PR squash-merge) and a release has been cut f
 1. **Branch off `main`** and push your branch.
 2. **Open a PR.** The PR title MUST be a valid Conventional Commit (same format as commit messages above). The merge strategy is squash-merge, and the PR title becomes the squashed commit message on `main`. A non-conforming PR title permanently pollutes the history and breaks the release pipeline.
 3. **Fill out the PR template.** A summary that explains *why*, a brief description of the change, and a test plan checklist.
-4. **CI runs automatically** on push and on PR open. The gate is three required checks: `quality` (lint, format, typecheck, lockfile + migration + env checks, tests), `build` (production build), and `Validate PR title`. All three must pass before merge, and the branch must be up to date with `main`. CodeQL also runs, but it reports to the Security tab rather than gating the merge — a security finding wants a human read, not an automatic block.
+4. **CI runs automatically** on push and on PR open. The gate is two parallel jobs — `quality` (lint, format, typecheck, migration + env checks, tests) and `build` (production build). Both must pass before merge.
 5. **Address review feedback.** Push additional commits to the branch — don't force-push during review unless explicitly resolving a request to rewrite history. The squash-merge will clean up the intermediate commits.
 6. **One concern per PR.** If a PR is doing two things, split it.
 

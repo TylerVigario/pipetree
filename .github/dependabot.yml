@@ -6,10 +6,12 @@ version: 2
 #
 # Release impact: the commit/PR title is `chore(deps): …`, and `chore`
 # is a NO-RELEASE type (see .commitlintrc.js + cliff.toml). Merging a
-# dependency bump never publishes a version by itself. To ship one,
-# dispatch the Release workflow with an explicit bump level — that path
-# forces a release out of a no-bump window without inventing a fake
-# `fix:` commit (see .github/workflows/release.yml).
+# dependency bump never publishes a version by itself, and a window
+# holding only `chore(deps)` commits has nothing for git-cliff to bump,
+# so the Release workflow will refuse to cut it. Shipping a dependency
+# fix on its own therefore takes a deliberate bumpable commit saying
+# why — see the "release a skip-only window" note in
+# docs/deployment.md.
 #
 # Lockfile safety: Dependabot resolves in a clean container with no
 # pre-existing node_modules, which is the condition under which npm

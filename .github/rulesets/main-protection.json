@@ -13,11 +13,17 @@
     "    --input .github/rulesets/main-protection.json",
     "The GitHub UI can import this same shape via Rules > New ruleset > Import.",
     "",
-    "bypass_actors is deliberately EMPTY. Nothing writes to main outside a pull",
-    "request — including the Release workflow, which is why it proposes the version",
-    "bump as a PR instead of pushing it (see .github/workflows/release.yml). The",
-    "escape hatch, if main is ever genuinely wedged, is an owner editing this",
-    "ruleset — a visible, deliberate act — not a standing hole.",
+    "There is exactly ONE bypass actor: the `pipetree-release-bot` GitHub App",
+    "(Integration, app id 3707634). main is otherwise blocked to everything — no",
+    "human pushes, no unreviewed commits, and notably not the built-in",
+    "GITHUB_TOKEN, which GitHub does not permit as a bypass actor at all. That App",
+    "identity exists for one job: landing the chore(release) commit and tag from",
+    "the Release workflow (.github/workflows/release.yml), which is why the release",
+    "is the only thing that reaches main without a pull request. Its installation",
+    "carries Contents: read & write on this repository and nothing else.",
+    "",
+    "Consequence worth stating: whoever holds APP_ID + APP_PRIVATE_KEY can write",
+    "main. Those secrets are the real protection boundary, not this file.",
     "",
     "required_status_checks contexts are JOB NAMES. Renaming a job in ci.yml or",
     "pr-title.yml without updating this list turns the gate off silently: a check",
@@ -32,7 +38,7 @@
       "exclude": []
     }
   },
-  "bypass_actors": [],
+  "bypass_actors": [{ "actor_id": 3707634, "actor_type": "Integration", "bypass_mode": "always" }],
   "rules": [
     {
       "type": "pull_request",
