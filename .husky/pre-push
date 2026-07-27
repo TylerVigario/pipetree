@@ -11,8 +11,9 @@
 #   - Pushing while checked out on a malformed branch you aren't
 #     pushing is NOT blocked (only refs being pushed are checked)
 #   - Deletes (all-zero local_sha) skip the check
-#   - main pushes skip the check (release bot pushes chore(release)
-#     directly to main from the release workflow)
+#   - `main` skips the check — it isn't a `<type>/<slug>` name, and
+#     nothing pushes it anyway: the `main-protection` ruleset rejects
+#     direct pushes server-side, release bump included
 #
 # Bypass for one push: git push --no-verify. Don't make a habit of it.
 

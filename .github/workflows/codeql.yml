@@ -1,0 +1,65 @@
+name: CodeQL
+
+# Static security analysis via GitHub code scanning. Free on public
+# repositories; findings land in the Security tab.
+#
+# Deliberately NOT one of the `main-protection` required status checks
+# (.github/rulesets/main-protection.json): a security finding wants a
+# human to read it and decide, and wiring it as a merge gate would mean
+# a false positive in one file blocks unrelated work. The `quality` and
+# `build` jobs are the gate; this is a standing report.
+#
+# JavaScript/TypeScript needs no build: CodeQL extracts straight from
+# source, so there's no `npm ci` and no autobuild step here.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    # Weekly. The query packs get updated independently of this repo,
+    # so a scheduled run finds new classes of issue in old code without
+    # waiting for someone to touch the file. Off-the-hour to dodge the
+    # top-of-hour scheduling crush on hosted runners.
+    - cron: "37 6 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analyze:
+    name: Analyze (javascript-typescript)
+    # Skip pull requests from forks. Their GITHUB_TOKEN is read-only by
+    # design, so the SARIF upload can't succeed — leaving every outside
+    # contribution with a failed check it has no way to fix. Fork
+    # contributions still get scanned: the push-to-main run covers them
+    # once merged.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    permissions:
+      contents: read
+      # Uploading the SARIF results to code scanning.
+      security-events: write
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: github/codeql-action/init@v4
+        with:
+          languages: javascript-typescript
+          # Explicit rather than implied: JS/TS is extracted from
+          # source, and stating it here stops a future reader from
+          # "fixing" this by adding an autobuild step.
+          build-mode: none
+          # Default query suite. `security-extended` roughly doubles the
+          # finding count on a Next.js surface, mostly low-confidence;
+          # revisit if the default suite goes quiet rather than turning
+          # it on speculatively.
+
+      - uses: github/codeql-action/analyze@v4

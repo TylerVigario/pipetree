@@ -1,0 +1,64 @@
+{
+  "_comment": [
+    "GitHub-side branch protection for main, committed here because it is NOT",
+    "recoverable from the repo otherwise: rulesets are per-repository config, so a",
+    "repo that gets recreated (or forked and hardened) starts with none, silently.",
+    "This file existing is the fix for that failure mode — it went unnoticed once.",
+    "",
+    "Apply / restore:",
+    "  gh api --method POST repos/{owner}/{repo}/rulesets \\",
+    "    --input .github/rulesets/main-protection.json",
+    "Update an existing one (PUT, not PATCH — PATCH is not a route and 404s):",
+    "  gh api --method PUT repos/{owner}/{repo}/rulesets/{id} \\",
+    "    --input .github/rulesets/main-protection.json",
+    "The GitHub UI can import this same shape via Rules > New ruleset > Import.",
+    "",
+    "bypass_actors is deliberately EMPTY. Nothing writes to main outside a pull",
+    "request — including the Release workflow, which is why it proposes the version",
+    "bump as a PR instead of pushing it (see .github/workflows/release.yml). The",
+    "escape hatch, if main is ever genuinely wedged, is an owner editing this",
+    "ruleset — a visible, deliberate act — not a standing hole.",
+    "",
+    "required_status_checks contexts are JOB NAMES. Renaming a job in ci.yml or",
+    "pr-title.yml without updating this list turns the gate off silently: a check",
+    "that never reports is not the same as a check that fails."
+  ],
+  "name": "main-protection",
+  "target": "branch",
+  "enforcement": "active",
+  "conditions": {
+    "ref_name": {
+      "include": ["~DEFAULT_BRANCH"],
+      "exclude": []
+    }
+  },
+  "bypass_actors": [],
+  "rules": [
+    {
+      "type": "pull_request",
+      "parameters": {
+        "required_approving_review_count": 0,
+        "dismiss_stale_reviews_on_push": true,
+        "require_code_owner_review": false,
+        "require_last_push_approval": false,
+        "required_review_thread_resolution": false,
+        "allowed_merge_methods": ["squash"]
+      }
+    },
+    {
+      "type": "required_status_checks",
+      "parameters": {
+        "strict_required_status_checks_policy": true,
+        "do_not_enforce_on_create": false,
+        "required_status_checks": [
+          { "context": "Quality (lint + format + typecheck + tests)" },
+          { "context": "Build" },
+          { "context": "Validate PR title" }
+        ]
+      }
+    },
+    { "type": "required_linear_history" },
+    { "type": "non_fast_forward" },
+    { "type": "deletion" }
+  ]
+}

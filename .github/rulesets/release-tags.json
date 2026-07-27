@@ -1,0 +1,29 @@
+{
+  "_comment": [
+    "Release tags are immutable. Downstream packaging builds an RPM from a tag, so",
+    "a tag that can be moved or deleted means one version number can name two",
+    "different sets of bits — the artifact-identity failure that version numbers",
+    "exist to prevent.",
+    "",
+    "Creation is deliberately NOT restricted: the Release workflow's publish job",
+    "creates v* tags with the built-in GITHUB_TOKEN and needs no bypass. Updating",
+    "or deleting one afterward is what's blocked, for everyone.",
+    "",
+    "Apply / restore:",
+    "  gh api --method POST repos/{owner}/{repo}/rulesets \\",
+    "    --input .github/rulesets/release-tags.json",
+    "",
+    "See .github/rulesets/main-protection.json for why this config lives in-tree."
+  ],
+  "name": "release-tags-immutable",
+  "target": "tag",
+  "enforcement": "active",
+  "conditions": {
+    "ref_name": {
+      "include": ["refs/tags/v*"],
+      "exclude": []
+    }
+  },
+  "bypass_actors": [],
+  "rules": [{ "type": "deletion" }, { "type": "non_fast_forward" }]
+}
