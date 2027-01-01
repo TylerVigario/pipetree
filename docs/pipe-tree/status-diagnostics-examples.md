@@ -20,7 +20,7 @@ A `complete` verdict means no `severity: "error"` diagnostics at this entity's s
 
 ```text
 Input
-  AddressStatus for 3319 W Tiger Ave with one lateral L1 (M → F, success).
+  AddressStatus for 167 Maple Ave with one lateral L1 (M → F, success).
   Building roster: [{ name: null, hasF: true }].
   Foundation connection: yes. Full trace: yes.
 
@@ -164,17 +164,17 @@ A branch chain rooted at one address physically lands at another. The branch's f
 
 ```text
 Input
-  Branch B1 on lateral L1 at "3304 W Tiger" terminates at "3306 W Tiger".
+  Branch B1 on lateral L1 at "152 Maple" terminates at "154 Maple".
   Branch segment "B → F" has not been inspected.
 
-Expected AddressStatus for 3304 W Tiger (chain-rooted here)
+Expected AddressStatus for 152 Maple (chain-rooted here)
   .diagnostics includes [{
     kind: "branch_segment_not_inspected",
     ownership: "outbound",                                 // entity is here but destination is elsewhere
     target: { scope: "branch-segment", segmentKey: "6:B→5:F", branchKey: "42|L1|B1" }
   }]
 
-Expected AddressStatus for 3306 W Tiger (destination)
+Expected AddressStatus for 154 Maple (destination)
   .diagnostics includes [{
     kind: "branch_segment_not_inspected",
     ownership: "inbound",                                  // entity rooted elsewhere lands here

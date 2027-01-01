@@ -73,7 +73,7 @@ This surfaces IDs from mainline / lateral inspections that declared taps relevan
 
 ## ID inheritance
 
-A lateral or branch and the tap that discovered it share **one identifier**, not two. The lateral pipe at "3304 W Tiger" called L1 is the same L1 that appears as a tap on the upstream mainline run. The branch at "3318 W Tiger" called B1 is the same B1 that was recorded as a tap during L1's inspection at "3304 W Tiger". The inspection inherits its identifier from the discovery point — there is no parallel-track numbering.
+A lateral or branch and the tap that discovered it share **one identifier**, not two. The lateral pipe at "152 Maple" called L1 is the same L1 that appears as a tap on the upstream mainline run. The branch at "166 Maple" called B1 is the same B1 that was recorded as a tap during L1's inspection at "152 Maple". The inspection inherits its identifier from the discovery point — there is no parallel-track numbering.
 
 Concretely, the same string lives in two places:
 
@@ -111,7 +111,7 @@ The form merges IDs from other entries in the current submission (sibling entrie
 **Same-scope rule.** A sibling ID merges only when its scope matches the consuming form's scope:
 
 - **Mainline-shaped contexts** (`MainlineInspection`, `MainlineJettingRequest`, `MainlineJetting`, `TrafficControlRequest`) are project-scoped (`scope = null`). They merge siblings whose own scope is also `null` — other mainline-shaped entries' from / to / accessId values. They do NOT merge from address-scoped sibling entries (a lateral inspection's CO 1 is a different node).
-- **Address-scoped contexts** (`LateralInspection`, `BranchInspection`) carry the form's `propertyId` as scope. They merge siblings whose scope is the same `propertyId` — other inspections at this same Property. They do NOT merge from mainline-shaped siblings (different scope) or from siblings at other addresses (a lateral at 3304 W Tiger doesn't suggest IDs from a lateral at 3306 W Tiger).
+- **Address-scoped contexts** (`LateralInspection`, `BranchInspection`) carry the form's `propertyId` as scope. They merge siblings whose scope is the same `propertyId` — other inspections at this same Property. They do NOT merge from mainline-shaped siblings (different scope) or from siblings at other addresses (a lateral at 152 Maple doesn't suggest IDs from a lateral at 154 Maple).
 - **Cross-address branch tap branchIds** are tagged with the **tap's** `propertyId`, not the parent inspection's — they surface in the destination address's sibling pool, not the parent's. Same propagation rule as the API-side `Tap` reverse-lookup (see [Cross-address branches](#cross-address-branches)).
 
 This way a lateral inspection picking from `M → ?` at one address sees the F / CAP / CO IDs that another lateral inspection at the same address typed seconds ago, without an API round-trip — but does not see CO 1 from another address.

@@ -18,22 +18,22 @@ Case-by-case worked walkthroughs for the address-side completeness rules in [`ad
 
 ## Case 1 — Happy path single building
 
-The simplest configuration. One lateral inspected `M → F` reaches the main house foundation directly. Real seed address: `3319 W Tiger Ave` (Day 2 inspection).
+The simplest configuration. One lateral inspected `M → F` reaches the main house foundation directly. Seed address: `167 Maple Ave` (Day 2 inspection).
 
 ```text
 Input
   laterals:
-    - address: 3319 W Tiger Ave
+    - address: 167 Maple Ave
       lateralId: L1
       building: null
       segments:
         - from: M, to: F, distance: 31.5, elected, success
       branchTaps: []
   mainlineTaps:
-    - address: 3319 W Tiger Ave, lateralId: L1
+    - address: 167 Maple Ave, lateralId: L1
   branchInspections: []
 
-Expected AddressStatus["3319|W Tiger Ave"]
+Expected AddressStatus["167|Maple Ave"]
   buildings: [{ name: null, hasF: true }]
   laterals:
     - L1 (status: complete)
@@ -44,12 +44,12 @@ Expected AddressStatus["3319|W Tiger Ave"]
 
 ## Case 2 — Composite proof via cleanout
 
-Two runs joined at a shared cleanout (`CO 1`) together prove the `M → F` path. Neither run alone reaches the foundation; the graph-BFS reachability check stitches them into a single proof because `CO 1` appears as both the `to` of the first run and the `from` of the second. Real seed address: `3292 W Tiger Ave`.
+Two runs joined at a shared cleanout (`CO 1`) together prove the `M → F` path. Neither run alone reaches the foundation; the graph-BFS reachability check stitches them into a single proof because `CO 1` appears as both the `to` of the first run and the `from` of the second. Seed address: `140 Maple Ave`.
 
 ```text
 Input
   laterals:
-    - address: 3292 W Tiger Ave
+    - address: 140 Maple Ave
       lateralId: L1
       building: null
       segments:
@@ -57,10 +57,10 @@ Input
         - from: CO 1, to: F,    distance: 14.6, elected, success
       branchTaps: []
   mainlineTaps:
-    - address: 3292 W Tiger Ave, lateralId: L1
+    - address: 140 Maple Ave, lateralId: L1
   branchInspections: []
 
-Expected AddressStatus["3292|W Tiger Ave"]
+Expected AddressStatus["140|Maple Ave"]
   buildings: [{ name: null, hasF: true }]    # reaches F from M via CO 1
   laterals:
     - L1 (status: complete)
@@ -81,12 +81,12 @@ M ──── L1 ──── (B1 tap) ──── CAP     │
                      (F → B1)
 ```
 
-Real seed address: `3266 W Tiger Ave`. **Simplified:** the real 3266 has an additional cross-address branch (B2 → 3253); this case shows only L1 + B1 to isolate the branch-cap mechanics. The full 3266 state is covered in Case 6.
+Seed address: `114 Maple Ave`. **Simplified:** the seed's 114 has an additional cross-address branch (B2 → 101); this case shows only L1 + B1 to isolate the branch-cap mechanics. The full 114 state is covered in Case 6.
 
 ```text
 Input
   laterals:
-    - address: 3266 W Tiger Ave
+    - address: 114 Maple Ave
       lateralId: L1
       building: null
       segments:
@@ -94,15 +94,15 @@ Input
       branchTaps:
         - branchId: B1, building: null, location: 14.2
   mainlineTaps:
-    - address: 3266 W Tiger Ave, lateralId: L1
+    - address: 114 Maple Ave, lateralId: L1
   branchInspections:
-    - address: 3266 W Tiger Ave
+    - address: 114 Maple Ave
       lateralId: L1, branchId: B1
       building: null
       segments:
         - from: F, to: B1, distance: 16.8, elected, success
 
-Expected AddressStatus["3266|W Tiger Ave"] (simplified)
+Expected AddressStatus["114|Maple Ave"] (simplified)
   buildings: [{ name: null, hasF: true }]    # F reached via branch, not lateral
   laterals:
     - L1 (status: complete)
@@ -112,16 +112,16 @@ Expected AddressStatus["3266|W Tiger Ave"] (simplified)
   diagnostics: []
 ```
 
-An untagged branch that reaches `CAP` instead of `F` is a valid sub-pipe case (yard drain, sealed remodel leftover). It passes both checks — the untagged branch contributes only to full-trace, doesn't add a building to the roster, and reaching CAP is enough for the full-trace obligation. Real seed address for this variant: `3291 W Luna Dr`.
+An untagged branch that reaches `CAP` instead of `F` is a valid sub-pipe case (yard drain, sealed remodel leftover). It passes both checks — the untagged branch contributes only to full-trace, doesn't add a building to the roster, and reaching CAP is enough for the full-trace obligation. Real seed address for this variant: `139 Cedar Dr`.
 
 ## Case 4 — Multi-building success
 
-Main house lateral reaches its foundation. Along the way the operator finds a branch tap and tags it with building `"Back Unit"` — that tag registers Back Unit as a second building at this address, which adds it to the roster. The branch is then inspected from the Back Unit's foundation, satisfying Back Unit's per-building F requirement. Real seed address: `3334 W Tiger Ave`.
+Main house lateral reaches its foundation. Along the way the operator finds a branch tap and tags it with building `"Back Unit"` — that tag registers Back Unit as a second building at this address, which adds it to the roster. The branch is then inspected from the Back Unit's foundation, satisfying Back Unit's per-building F requirement. Seed address: `182 Maple Ave`.
 
 ```text
 Input
   laterals:
-    - address: 3334 W Tiger Ave
+    - address: 182 Maple Ave
       lateralId: L1
       building: Main House
       segments:
@@ -129,15 +129,15 @@ Input
       branchTaps:
         - branchId: B1, building: Back Unit, location: 21.6
   mainlineTaps:
-    - address: 3334 W Tiger Ave, lateralId: L1, building: Main House
+    - address: 182 Maple Ave, lateralId: L1, building: Main House
   branchInspections:
-    - address: 3334 W Tiger Ave
+    - address: 182 Maple Ave
       lateralId: L1, branchId: B1
       building: Back Unit
       segments:
         - from: F, to: B1, distance: 17.2, elected, success
 
-Expected AddressStatus["3334|W Tiger Ave"]
+Expected AddressStatus["182|Maple Ave"]
   buildings:
     - { name: "Main House", hasF: true }
     - { name: "Back Unit",  hasF: true }
@@ -153,12 +153,12 @@ The branch's `building` tag is what drove Back Unit into the roster. An identica
 
 ## Case 5 — Multi-building failure
 
-Same configuration shape as Case 4, but the branch dead-ends at a `CAP` before reaching the building. The tag registered a building in the roster; the branch inspection doesn't provide an F for it. Real seed address: `21347 Haslam Ave`.
+Same configuration shape as Case 4, but the branch dead-ends at a `CAP` before reaching the building. The tag registered a building in the roster; the branch inspection doesn't provide an F for it. Seed address: `463 Walnut Ave`.
 
 ```text
 Input
   laterals:
-    - address: 21347 Haslam Ave
+    - address: 463 Walnut Ave
       lateralId: L1
       building: null
       segments:
@@ -166,15 +166,15 @@ Input
       branchTaps:
         - branchId: B1, building: Granny Flat, location: 18.4
   mainlineTaps:
-    - address: 21347 Haslam Ave, lateralId: L1
+    - address: 463 Walnut Ave, lateralId: L1
   branchInspections:
-    - address: 21347 Haslam Ave
+    - address: 463 Walnut Ave
       lateralId: L1, branchId: B1
       building: Granny Flat
       segments:
         - from: B1, to: CAP 1, distance: 6.2, elected, success
 
-Expected AddressStatus["21347|Haslam Ave"]
+Expected AddressStatus["463|Walnut Ave"]
   buildings:
     - { name: null,          hasF: true }     # main house reached via L1
     - { name: "Granny Flat", hasF: false }    # branch reached CAP, not F
@@ -194,7 +194,7 @@ The **"foundation fails, full-trace passes"** shape. Either the operator was wro
 
 A branch tap hosted on one property's lateral points to a different property. Both addresses end up in scope (rule 3). The destination address owns the BranchStatus in `addr.branches[]` (with `declaringTaps[0].parentPropertyId !== property.id` marking it as inbound cross-address). The parent address finds the same BranchStatus via its lateral's `subBranchTaps[]` — same object, full-trace obligation on both sides.
 
-**Simplified hypothetical.** The seed's real 3266 → 3253 has additional state on both sides (3266 also has a same-address B1; 3253 also has its own local L1 with a found-but-untraced tap). This case shows a pure cross-address scenario where the destination has no other evidence, isolating rule 3's "lit up by inbound" route.
+**Simplified hypothetical.** The seed's 114 → 101 has additional state on both sides (114 also has a same-address B1; 101 also has its own local L1 with a found-but-untraced tap). This case shows a pure cross-address scenario where the destination has no other evidence, isolating rule 3's "lit up by inbound" route.
 
 ```text
 Input
@@ -241,27 +241,27 @@ The destination's address enters the list purely because of the inbound branch �
 
 ## Case 7 — Orphaned branch
 
-A branch inspection exists in the DB but no lateral anywhere in the project has a branch tap declaring it. The reverse lookup over `Tap.branchId` comes up empty. Real seed address: `3317 W Luna Dr`.
+A branch inspection exists in the DB but no lateral anywhere in the project has a branch tap declaring it. The reverse lookup over `Tap.branchId` comes up empty. Seed address: `165 Cedar Dr`.
 
 ```text
 Input
   laterals:
-    - address: 3317 W Luna Dr
+    - address: 165 Cedar Dr
       lateralId: L1
       building: null
       segments:
         - from: M, to: F, distance: 33.1, elected, success
       branchTaps: []                 # no tap for any B*
   mainlineTaps:
-    - address: 3317 W Luna Dr, lateralId: L1
+    - address: 165 Cedar Dr, lateralId: L1
   branchInspections:
-    - address: 3317 W Luna Dr        # same address, but no parent tap declares this branch
+    - address: 165 Cedar Dr        # same address, but no parent tap declares this branch
       lateralId: L1, branchId: B1
       building: null
       segments:
         - from: F, to: B1, distance: 19.4, elected, success
 
-Expected AddressStatus["3317|W Luna Dr"]
+Expected AddressStatus["165|Cedar Dr"]
   buildings: [{ name: null, hasF: true }]    # L1 M → F is unaffected by the orphan
   laterals:
     - L1 (status: complete)
@@ -269,7 +269,7 @@ Expected AddressStatus["3317|W Luna Dr"]
     - B1 (declaringTaps: [], status: "unlinked")   # direct unlinkage — no tap declares B1
   status: "unlinked"                          # precedence: any `_unlinked` diagnostic present
   diagnostics:
-    - { kind: "branch_unlinked_direct", target: { scope: "branch", branchKey: "<3317's id>|L1|B1" }, ownership: "local" }
+    - { kind: "branch_unlinked_direct", target: { scope: "branch", branchKey: "<165's id>|L1|B1" }, ownership: "local" }
   diagnosticCounts: { branch_unlinked_direct: 1 }
 ```
 
@@ -277,35 +277,35 @@ The unlinked branch does not feed the foundation-connection or full-trace checks
 
 ## Case 8 — PL terminal (obligation-dependent)
 
-The lateral ends at a property line marker (`PL`). Outcome depends on the tap's obligation level — see [Obligation levels](addresses-topology-completeness.md#obligation-levels). Real seed address: `3280 W Tiger Ave`.
+The lateral ends at a property line marker (`PL`). Outcome depends on the tap's obligation level — see [Obligation levels](addresses-topology-completeness.md#obligation-levels). Seed address: `128 Maple Ave`.
 
 ```text
 Input
   laterals:
-    - address: 3280 W Tiger Ave
+    - address: 128 Maple Ave
       lateralId: L1
       building: null
       segments:
         - from: M, to: PL 1, distance: 31.2, elected, success
       branchTaps: []
   mainlineTaps:
-    - address: 3280 W Tiger Ave, lateralId: L1
+    - address: 128 Maple Ave, lateralId: L1
   branchInspections: []
 
 At Full obligation (default):
-  Expected AddressStatus["3280|W Tiger Ave"]
+  Expected AddressStatus["128|Maple Ave"]
     buildings: [{ name: null, hasF: false }]   # no F reached
     laterals:
       - L1 (status: incomplete)
     branches: []
     status: "incomplete"
     diagnostics:
-      - { kind: "lateral_endpoint_not_reached", target: { scope: "lateral", lateralKey: "<3280's id>|L1" }, ownership: "local" }
+      - { kind: "lateral_endpoint_not_reached", target: { scope: "lateral", lateralKey: "<128's id>|L1" }, ownership: "local" }
       - { kind: "building_foundation_not_reached", target: { scope: "building", name: null }, ownership: "local" }
     diagnosticCounts: { lateral_endpoint_not_reached: 1, building_foundation_not_reached: 1 }
 
 At PL obligation:
-  Expected AddressStatus["3280|W Tiger Ave"]
+  Expected AddressStatus["128|Maple Ave"]
     buildings: [{ name: null, hasF: false }]   # F never reached — PL is the terminal
     laterals:
       - L1 (status: complete)                  # PL counts as a terminal at PL obligation

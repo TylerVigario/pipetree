@@ -676,8 +676,8 @@ preserved: `entryId` FK gives the discovery context, `projectId` + `propertyId`
 index enables "all taps at this address" queries without joining
 through the inspection.
 
-Cross-address branch example: lateral L1 at 3266 Tiger
-(`inspection.propertyId = 12`) has a branch tap serving 3253 Tiger
+Cross-address branch example: lateral L1 at 114 Maple
+(`inspection.propertyId = 12`) has a branch tap serving 101 Maple
 (`tap.propertyId = 15`). The FK mismatch IS the cross-address
 signal — no address-string comparison needed.
 

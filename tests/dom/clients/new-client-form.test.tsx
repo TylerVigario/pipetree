@@ -43,13 +43,13 @@ describe("NewClientForm", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     renderWithProviders(<NewClientForm />);
-    fireEvent.change(nameInput(), { target: { value: "  City of Riverdale  " } });
+    fireEvent.change(nameInput(), { target: { value: "  City of Anytown  " } });
     submitForm();
 
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     expect(fetchMock.mock.calls[0]?.[0]).toBe("/api/clients");
     expect(JSON.parse((fetchMock.mock.calls[0]?.[1]?.body as string) ?? "{}")).toEqual({
-      name: "City of Riverdale",
+      name: "City of Anytown",
     });
     expect(routerPush).toHaveBeenCalledWith("/clients");
     expect(routerRefresh).toHaveBeenCalledTimes(1);

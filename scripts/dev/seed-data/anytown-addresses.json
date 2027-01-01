@@ -1,0 +1,308 @@
+[
+  {
+    "houseNumber": "101",
+    "streetName": "Maple Ave",
+    "building": null,
+    "formatted": "101 Maple Ave, Anytown, CA",
+    "placeId": "demo-place-01",
+    "latitude": 34.6446126,
+    "longitude": -117.5991614
+  },
+  {
+    "houseNumber": "114",
+    "streetName": "Maple Ave",
+    "building": null,
+    "formatted": "114 Maple Ave, Anytown, CA",
+    "placeId": "demo-place-02",
+    "latitude": 34.6450138,
+    "longitude": -117.5992913
+  },
+  {
+    "houseNumber": "128",
+    "streetName": "Maple Ave",
+    "building": null,
+    "formatted": "128 Maple Ave, Anytown, CA",
+    "placeId": "demo-place-03",
+    "latitude": 34.6450389,
+    "longitude": -117.5995479
+  },
+  {
+    "houseNumber": "129",
+    "streetName": "Maple Ave",
+    "building": null,
+    "formatted": "129 Maple Ave, Anytown, CA",
+    "placeId": "demo-place-04",
+    "latitude": 34.6445842,
+    "longitude": -117.5995551
+  },
+  {
+    "houseNumber": "140",
+    "streetName": "Maple Ave",
+    "building": null,
+    "formatted": "140 Maple Ave, Anytown, CA",
+    "placeId": "demo-place-05",
+    "latitude": 34.6450437,
+    "longitude": -117.5997923
+  },
+  {
+    "houseNumber": "141",
+    "streetName": "Maple Ave",
+    "building": null,
+    "formatted": "141 Maple Ave, Anytown, CA",
+    "placeId": "demo-place-06",
+    "latitude": 34.6445811,
+    "longitude": -117.5997844
+  },
+  {
+    "houseNumber": "152",
+    "streetName": "Maple Ave",
+    "building": null,
+    "formatted": "152 Maple Ave, Anytown, CA",
+    "placeId": "demo-place-07",
+    "latitude": 34.6450158,
+    "longitude": -117.6000387
+  },
+  {
+    "houseNumber": "153",
+    "streetName": "Maple Ave",
+    "building": null,
+    "formatted": "153 Maple Ave, Anytown, CA",
+    "placeId": "demo-place-08",
+    "latitude": 34.6446315,
+    "longitude": -117.6000461
+  },
+  {
+    "houseNumber": "166",
+    "streetName": "Maple Ave",
+    "building": null,
+    "formatted": "166 Maple Ave, Anytown, CA",
+    "placeId": "demo-place-09",
+    "latitude": 34.6449667,
+    "longitude": -117.6002602
+  },
+  {
+    "houseNumber": "167",
+    "streetName": "Maple Ave",
+    "building": null,
+    "formatted": "167 Maple Ave, Anytown, CA",
+    "placeId": "demo-place-10",
+    "latitude": 34.6446266,
+    "longitude": -117.6002901
+  },
+  {
+    "houseNumber": "182",
+    "streetName": "Maple Ave",
+    "building": null,
+    "formatted": "182 Maple Ave, Anytown, CA",
+    "placeId": "demo-place-11",
+    "latitude": 34.6449822,
+    "longitude": -117.60052
+  },
+  {
+    "houseNumber": "183",
+    "streetName": "Maple Ave",
+    "building": null,
+    "formatted": "183 Maple Ave, Anytown, CA",
+    "placeId": "demo-place-12",
+    "latitude": 34.6446076,
+    "longitude": -117.6005404
+  },
+  {
+    "houseNumber": "110",
+    "streetName": "Cedar Dr",
+    "building": null,
+    "formatted": "110 Cedar Dr, Anytown, CA",
+    "placeId": "demo-place-13",
+    "latitude": 34.6457909,
+    "longitude": -117.5992747
+  },
+  {
+    "houseNumber": "113",
+    "streetName": "Cedar Dr",
+    "building": null,
+    "formatted": "113 Cedar Dr, Anytown, CA",
+    "placeId": "demo-place-14",
+    "latitude": 34.6453311,
+    "longitude": -117.5993147
+  },
+  {
+    "houseNumber": "127",
+    "streetName": "Cedar Dr",
+    "building": null,
+    "formatted": "127 Cedar Dr, Anytown, CA",
+    "placeId": "demo-place-15",
+    "latitude": 34.6453685,
+    "longitude": -117.5995463
+  },
+  {
+    "houseNumber": "134",
+    "streetName": "Cedar Dr",
+    "building": null,
+    "formatted": "134 Cedar Dr, Anytown, CA",
+    "placeId": "demo-place-16",
+    "latitude": 34.6457782,
+    "longitude": -117.599614
+  },
+  {
+    "houseNumber": "139",
+    "streetName": "Cedar Dr",
+    "building": null,
+    "formatted": "139 Cedar Dr, Anytown, CA",
+    "placeId": "demo-place-17",
+    "latitude": 34.6453511,
+    "longitude": -117.5997729
+  },
+  {
+    "houseNumber": "144",
+    "streetName": "Cedar Dr",
+    "building": null,
+    "formatted": "144 Cedar Dr, Anytown, CA",
+    "placeId": "demo-place-18",
+    "latitude": 34.6457923,
+    "longitude": -117.5998944
+  },
+  {
+    "houseNumber": "151",
+    "streetName": "Cedar Dr",
+    "building": null,
+    "formatted": "151 Cedar Dr, Anytown, CA",
+    "placeId": "demo-place-19",
+    "latitude": 34.6453362,
+    "longitude": -117.6000215
+  },
+  {
+    "houseNumber": "154",
+    "streetName": "Cedar Dr",
+    "building": null,
+    "formatted": "154 Cedar Dr, Anytown, CA",
+    "placeId": "demo-place-20",
+    "latitude": 34.6457872,
+    "longitude": -117.6000709
+  },
+  {
+    "houseNumber": "164",
+    "streetName": "Cedar Dr",
+    "building": null,
+    "formatted": "164 Cedar Dr, Anytown, CA",
+    "placeId": "demo-place-21",
+    "latitude": 34.6457936,
+    "longitude": -117.6002587
+  },
+  {
+    "houseNumber": "165",
+    "streetName": "Cedar Dr",
+    "building": null,
+    "formatted": "165 Cedar Dr, Anytown, CA",
+    "placeId": "demo-place-22",
+    "latitude": 34.6453266,
+    "longitude": -117.6002692
+  },
+  {
+    "houseNumber": "176",
+    "streetName": "Cedar Dr",
+    "building": null,
+    "formatted": "176 Cedar Dr, Anytown, CA",
+    "placeId": "demo-place-23",
+    "latitude": 34.6457856,
+    "longitude": -117.600505
+  },
+  {
+    "houseNumber": "421",
+    "streetName": "Walnut Ave",
+    "building": null,
+    "formatted": "421 Walnut Ave, Anytown, CA",
+    "placeId": "demo-place-24",
+    "latitude": 34.6501373,
+    "longitude": -117.6015928
+  },
+  {
+    "houseNumber": "436",
+    "streetName": "Walnut Ave",
+    "building": null,
+    "formatted": "436 Walnut Ave, Anytown, CA",
+    "placeId": "demo-place-25",
+    "latitude": 34.6501373,
+    "longitude": -117.6015928
+  },
+  {
+    "houseNumber": "437",
+    "streetName": "Walnut Ave",
+    "building": null,
+    "formatted": "437 Walnut Ave, Anytown, CA",
+    "placeId": "demo-place-26",
+    "latitude": 34.6501373,
+    "longitude": -117.6015928
+  },
+  {
+    "houseNumber": "449",
+    "streetName": "Walnut Ave",
+    "building": null,
+    "formatted": "449 Walnut Ave, Anytown, CA",
+    "placeId": "demo-place-27",
+    "latitude": 34.6501373,
+    "longitude": -117.6015928
+  },
+  {
+    "houseNumber": "463",
+    "streetName": "Walnut Ave",
+    "building": null,
+    "formatted": "463 Walnut Ave, Anytown, CA",
+    "placeId": "demo-place-28",
+    "latitude": 34.6501373,
+    "longitude": -117.6015928
+  },
+  {
+    "houseNumber": "477",
+    "streetName": "Walnut Ave",
+    "building": null,
+    "formatted": "477 Walnut Ave, Anytown, CA",
+    "placeId": "demo-place-29",
+    "latitude": 34.6501373,
+    "longitude": -117.6015928
+  },
+  {
+    "houseNumber": "401",
+    "streetName": "Orchard Ave",
+    "building": null,
+    "formatted": "401 Orchard Ave, Anytown, CA",
+    "placeId": "demo-place-30",
+    "latitude": 34.6458618,
+    "longitude": -117.5990547
+  },
+  {
+    "houseNumber": "411",
+    "streetName": "Orchard Ave",
+    "building": null,
+    "formatted": "411 Orchard Ave, Anytown, CA",
+    "placeId": "demo-place-31",
+    "latitude": 34.645758,
+    "longitude": -117.5990543
+  },
+  {
+    "houseNumber": "420",
+    "streetName": "Orchard Ave",
+    "building": null,
+    "formatted": "420 Orchard Ave, Anytown, CA",
+    "placeId": "demo-place-32",
+    "latitude": 34.6455049,
+    "longitude": -117.5983601
+  },
+  {
+    "houseNumber": "441",
+    "streetName": "Orchard Ave",
+    "building": null,
+    "formatted": "441 Orchard Ave, Anytown, CA",
+    "placeId": "demo-place-33",
+    "latitude": 34.6453436,
+    "longitude": -117.5990571
+  },
+  {
+    "houseNumber": "457",
+    "streetName": "Orchard Ave",
+    "building": null,
+    "formatted": "457 Orchard Ave, Anytown, CA",
+    "placeId": "demo-place-34",
+    "latitude": 34.645061,
+    "longitude": -117.5990504
+  }
+]

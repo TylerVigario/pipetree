@@ -3,7 +3,7 @@
  * scenario seed expects to find. Idempotent — upserts by username
  * (users) and name (trucks); safe to call any number of times.
  *
- * Scenario seeds (riverdale, spec-coverage, etc.) call
+ * Scenario seeds (anytown, spec-coverage, etc.) call
  * `ensureDevPersonas` at the start so they're self-contained: a
  * fresh DB plus a single scenario command is enough, no implicit
  * dependency on `db:seed:users` having run first. The CLI's

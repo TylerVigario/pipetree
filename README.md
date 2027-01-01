@@ -100,7 +100,7 @@ cp .env.example .env  # .env is the supported path; see .env.example header for 
 npx prisma migrate deploy
 npm run db:seed
 npm run db:seed:users
-npm run db:seed:riverdale
+npm run db:seed:anytown
 
 # Full prod-parity dev server (Next + WebSocket transport + service worker)
 npm run dev

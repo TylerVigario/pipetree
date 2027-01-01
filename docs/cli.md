@@ -18,7 +18,7 @@ nothing they produce reaches the tar.
 | Script | Purpose |
 |---|---|
 | `dev/seed-users.ts` | Seed dev users + trucks (admin / manager / operator). Run via `npm run db:seed:users`. |
-| `dev/seed-riverdale.ts` | Seed Riverdale dev scenario (project + 9 submissions + 79 entries). Run via `npm run db:seed:riverdale`. |
+| `dev/seed-anytown.ts` | Seed Anytown dev scenario (project + 9 submissions + 79 entries). Run via `npm run db:seed:anytown`. |
 | `dev/seed-spec-coverage.ts` | Seed the spec-taxonomy coverage scenario for manual pipe-tree verification. Run via `npm run db:seed:spec-coverage`. |
 | `print-doc.ts` | Render spec docs to PDFs in `docs/print/` for personal reading. Output committed to git for convenience but has no prod role — `docs/` is not part of the tar. |
 

@@ -174,7 +174,7 @@ npm run format:fix                # Prettier autofix
 npm run db:migrate                # prisma migrate deploy
 npm run db:seed                   # `prisma db seed` (runs `npx tsx prisma/seed/index.ts` per prisma.config.ts) → writes the singleton Settings row if missing. Dev-side wrapper; prod invokes the built bundle (`bin/seed.js`) directly via the pipetree-seed.service unit. The seed itself is required in every environment after migrate.
 npm run db:seed:users             # Dev users + trucks (admin / manager / operator, password "password"). Idempotent.
-npm run db:seed:riverdale         # Riverdale dev scenario (project + 9 submissions + 79 entries). Wipes existing project data.
+npm run db:seed:anytown           # Anytown dev scenario (project + 9 submissions + 79 entries). Wipes existing project data.
 npm run db:seed:spec-coverage     # Spec-taxonomy coverage scenario for manual pipe-tree verification.
 npm run docs -- <slug>            # Render docs/**/<slug>.md to docs/print/<slug>.pdf via typst
 npm run email:dev                 # Email template preview (port 3001)

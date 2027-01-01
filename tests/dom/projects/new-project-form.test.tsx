@@ -59,7 +59,7 @@ vi.mock("@/components/ui/location-picker", () => ({
 
 import { NewProjectForm } from "@/app/(dashboard)/projects/new/new-project-form";
 
-const CLIENTS = [{ id: 9, name: "City of Riverdale" }];
+const CLIENTS = [{ id: 9, name: "City of Anytown" }];
 
 function urlOf(input: RequestInfo | URL): string {
   if (typeof input === "string") return input;
@@ -77,7 +77,7 @@ function routedFetch(over: { projects?: Response | (() => Response) } = {}) {
         headers: { "content-type": "application/json" },
       });
     if (url.includes("/api/places/reverse-geocode")) {
-      return Promise.resolve(json({ city: "Riverdale", state: "CA" }));
+      return Promise.resolve(json({ city: "Anytown", state: "CA" }));
     }
     if (url.includes("/api/projects")) {
       const r = typeof over.projects === "function" ? over.projects() : over.projects;
@@ -120,8 +120,8 @@ describe("NewProjectForm", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     renderWithProviders(<NewProjectForm clients={CLIENTS} />);
-    fireEvent.change(nameInput(), { target: { value: "riverdale tiger block" } });
-    selectClient("City of Riverdale");
+    fireEvent.change(nameInput(), { target: { value: "anytown maple block" } });
+    selectClient("City of Anytown");
     setLocation();
     submitForm();
 
@@ -131,9 +131,9 @@ describe("NewProjectForm", () => {
       unknown
     >;
     expect(body).toMatchObject({
-      name: "RIVERDALE TIGER BLOCK",
+      name: "ANYTOWN MAPLE BLOCK",
       clientId: 9,
-      city: "Riverdale",
+      city: "Anytown",
       state: "CA",
       latitude: 36.7,
       longitude: -119.7,
@@ -185,7 +185,7 @@ describe("NewProjectForm", () => {
 
     renderWithProviders(<NewProjectForm clients={CLIENTS} />);
     fireEvent.change(nameInput(), { target: { value: "dup project" } });
-    selectClient("City of Riverdale");
+    selectClient("City of Anytown");
     setLocation();
     submitForm();
 

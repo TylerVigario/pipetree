@@ -167,7 +167,7 @@ export function NewProjectForm({ clients }: NewProjectFormProps) {
           id="project-name"
           type="text"
           {...register("name")}
-          placeholder="e.g. RIVERDALE TIGER BLOCK"
+          placeholder="e.g. ANYTOWN MAPLE BLOCK"
           required
           className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-[#1e3a5f]"
         />

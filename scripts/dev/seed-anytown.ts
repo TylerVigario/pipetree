@@ -1,10 +1,10 @@
 /**
  * Dev seed for pipetree.
  *
- * Builds one expansive project on a real Riverdale, CA block (anchored
- * at 3304 W Tiger Ave) with hand-curated real placeIds, four mainline
- * segments forming a closed rectangle around the block, and a week's
- * worth of submissions that exercise the major surfaces:
+ * Builds one expansive project on a made-up block in Anytown, CA
+ * (anchored at 152 Maple Ave), four mainline segments forming a closed
+ * rectangle around the block, and a week's worth of submissions that
+ * exercise the major surfaces:
  *
  *  - Mainline + lateral inspection flow
  *  - Mixed result codes (success / questionable / unsuccessful)
@@ -20,12 +20,17 @@
  *  - One bad-pin tap dropped far from its address
  *  - One open in-progress draft on today's submission
  *
+ * No address here is anyone's. The streets, house numbers and place ids
+ * are invented, and the coordinates fall on El Mirage Dry Lake, where
+ * there are no homes for a pin to land on. Keep it that way: this
+ * repository is public.
+ *
  * Lookup tables (UserRole, EntryType, PipeType, etc.) are seeded by
  * migrations and assumed to exist. This file only handles entity data.
  *
  * Run with:
- *   npm run db:seed:riverdale            # fails if DB has data
- *   npm run db:seed:riverdale -- --force # wipes and reseeds
+ *   npm run db:seed:anytown            # fails if DB has data
+ *   npm run db:seed:anytown -- --force # wipes and reseeds
  */
 
 import * as path from "path";
@@ -64,7 +69,7 @@ const connectionString =
 const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
 
 // ============================================================================
-// Address pool (real Riverdale block, hand-curated and resolved via Google)
+// Address pool (made up; see the note at the top)
 // ============================================================================
 
 interface ResolvedAddress {
@@ -77,7 +82,7 @@ interface ResolvedAddress {
   longitude: number;
 }
 
-const addressJsonPath = path.join(__dirname, "seed-data", "riverdale-addresses.json");
+const addressJsonPath = path.join(__dirname, "seed-data", "anytown-addresses.json");
 const addresses = JSON.parse(fs.readFileSync(addressJsonPath, "utf-8")) as ResolvedAddress[];
 
 /** Find an address by house number + street substring. Throws if not found. */
@@ -116,41 +121,41 @@ function addHours(d: Date, n: number): Date {
 // Topology — 4 manholes at the corners, 4 mainline segments around the block
 // ============================================================================
 //
-//        MH 100 ──────── W Tiger Ave ──────── MH 101
+//        MH 100 ───────── Maple Ave ───────── MH 101
 //          │                                    │
-//      S Haslam Ave                         S Feland Ave
+//      Walnut Ave                          Orchard Ave
 //          │                                    │
-//        MH 102 ──────── W Luna Dr   ──────── MH 103
+//        MH 102 ───────── Cedar Dr  ───────── MH 103
 //
 // Sewer mainlines run along each street between the corner manholes.
 // Each segment carries lateral taps for the houses on that street.
 
 const MAINLINES = [
   {
-    label: "TIG", // Tiger
+    label: "MAP", // Maple
     fromMH: "100",
     toMH: "101",
-    distance: 832.5, // ft, ~Tiger length between corners
+    distance: 832.5, // ft, ~Maple length between corners
   },
   {
-    label: "LUN", // Luna
+    label: "CED", // Cedar
     fromMH: "102",
     toMH: "103",
     distance: 671.2,
   },
   {
-    label: "HAS", // Haslam
+    label: "WAL", // Walnut
     fromMH: "100",
     toMH: "102",
     distance: 564.8,
   },
   {
-    label: "FEL", // Feland
+    label: "ORC", // Orchard
     fromMH: "101",
     toMH: "103",
     distance: 558.4,
   },
-  // School feeder — dedicated MH-to-MH connection from public Feland
+  // School feeder — dedicated MH-to-MH connection from public Orchard
   // mainline into the school's private MH 200. From there, multiple
   // laterals fan out to individual buildings on the campus.
   {
@@ -167,33 +172,33 @@ const MAINLINES = [
 
 async function main() {
   const existing = await prisma.project.findFirst({
-    where: { name: "Riverdale Tiger/Luna Block" },
+    where: { name: "Anytown Maple/Cedar Block" },
   });
   if (existing) {
-    console.error("❌ Riverdale project already exists (id %d).", existing.id);
+    console.error("❌ Anytown project already exists (id %d).", existing.id);
     process.exit(1);
   }
 
   const { admin, manager, operator, truck1, truck2 } = await ensureDevPersonas(prisma);
 
-  console.log("🌱 Seeding Riverdale Tiger/Luna block project...");
+  console.log("🌱 Seeding Anytown Maple/Cedar block project...");
 
   const client = await prisma.client.upsert({
-    where: { name: "City of Riverdale" },
+    where: { name: "City of Anytown" },
     update: {},
-    create: { name: "City of Riverdale" },
+    create: { name: "City of Anytown" },
   });
 
   const project = await prisma.project.create({
     data: {
-      name: "Riverdale Tiger/Luna Block",
+      name: "Anytown Maple/Cedar Block",
       clientId: client.id,
-      latitude: 36.4257158,
-      longitude: -119.8568387,
-      city: "Riverdale",
+      latitude: 34.6450158,
+      longitude: -117.6000387,
+      city: "Anytown",
       state: "CA",
-      address: "3304 W Tiger Ave, Riverdale, CA 93656, USA",
-      placeId: "ChIJtxc2FYuTlIARLfqn1I2qCR4",
+      address: "152 Maple Ave, Anytown, CA",
+      placeId: "demo-place-07",
       radius: 482.8032,
       locationLocked: false,
     },
@@ -201,10 +206,10 @@ async function main() {
   const h = makeSeedHelpers({ prisma, projectId: project.id });
 
   // ============================================================
-  // DAY 1 — operator inspects Tiger mainline + first batch of laterals
+  // DAY 1 — operator inspects Maple mainline + first batch of laterals
   //   (locked, oldest)
   // ============================================================
-  console.log("  Day 1: Tiger mainline + first 6 laterals...");
+  console.log("  Day 1: Maple mainline + first 6 laterals...");
   const sub1 = await h.createSubmission({
     date: daysAgo(13),
     userId: operator.id,
@@ -212,42 +217,42 @@ async function main() {
     status: "locked",
   });
 
-  // The Tiger mainline carries 11 of the 12 Tiger lateral taps.
-  // INTENTIONAL QUIRK: 3318 W Tiger is omitted — operator missed it.
-  // The lateral at 3318 will still get inspected later (F→M direction)
+  // The Maple mainline carries 11 of the 12 Maple lateral taps.
+  // INTENTIONAL QUIRK: 166 Maple is omitted — operator missed it.
+  // The lateral at 166 will still get inspected later (F→M direction)
   // but with no mainline tap to anchor it. Future feature work will
   // identify "this lateral has no parent mainline" and let PMs force
-  // re-inspection of the likely Tiger run.
+  // re-inspection of the likely Maple run.
   await h.addMainlineInspection({
     submission: sub1,
     sortOrder: 0,
-    mainline: MAINLINES[0], // TIG
+    mainline: MAINLINES[0], // MAP
     resultCode: ResultCode.questionable,
     notes:
       "Completed the run but debris pocket around 220 ft made the video hard to review. Recommend jetting before the next CCTV pass.",
     createdAt: addHours(sub1.workDate, 1),
     taps: [
-      { address: addr("3253", "Tiger"), location: 42.5 },
-      { address: addr("3266", "Tiger"), location: 118.3 },
-      { address: addr("3280", "Tiger"), location: 215.8 },
-      { address: addr("3281", "Tiger"), location: 222.4 },
-      { address: addr("3292", "Tiger"), location: 318.6 },
-      { address: addr("3293", "Tiger"), location: 325.0 },
-      { address: addr("3304", "Tiger"), location: 425.2 },
-      { address: addr("3305", "Tiger"), location: 432.0 },
-      // 3318 INTENTIONALLY MISSING
-      { address: addr("3319", "Tiger"), location: 540.5 },
-      // 3334 has two buildings (Main House + Back Unit) — only the
+      { address: addr("101", "Maple"), location: 42.5 },
+      { address: addr("114", "Maple"), location: 118.3 },
+      { address: addr("128", "Maple"), location: 215.8 },
+      { address: addr("129", "Maple"), location: 222.4 },
+      { address: addr("140", "Maple"), location: 318.6 },
+      { address: addr("141", "Maple"), location: 325.0 },
+      { address: addr("152", "Maple"), location: 425.2 },
+      { address: addr("153", "Maple"), location: 432.0 },
+      // 166 INTENTIONALLY MISSING
+      { address: addr("167", "Maple"), location: 540.5 },
+      // 182 has two buildings (Main House + Back Unit) — only the
       // main lateral taps off the main here; the Back Unit is reached
       // via a branch off the main lateral, see Day 2 below.
-      { address: addr("3334", "Tiger"), building: "Main House", location: 645.8 },
-      { address: addr("3335", "Tiger"), location: 652.4 },
+      { address: addr("182", "Maple"), building: "Main House", location: 645.8 },
+      { address: addr("183", "Maple"), location: 652.4 },
     ],
   });
 
-  // First batch of Tiger laterals — varied toTypes reflecting real
+  // First batch of Maple laterals — varied toTypes reflecting real
   // operator decisions about where the run terminated.
-  // 3253: M → F (foundation reached) BUT operator discovered a branch
+  // 101: M → F (foundation reached) BUT operator discovered a branch
   // tap along the way and never traced it. The foundation check passes;
   // the full-trace check fails because B1 has no inspection. This is
   // the "found a branch, didn't trace it" boring-hazard case — see
@@ -255,13 +260,13 @@ async function main() {
   await h.addLateralInspection({
     submission: sub1,
     sortOrder: 1,
-    address: addr("3253", "Tiger"),
+    address: addr("101", "Maple"),
     toType: AccessPointType.F,
     distance: 32.4,
     branchTaps: [{ branchId: "B1", location: 18.5 }],
     createdAt: addHours(sub1.workDate, 2),
   });
-  // 3266: M → CAP (terminal cap at end of lateral) — but the building
+  // 114: M → CAP (terminal cap at end of lateral) — but the building
   // is reached via branch B1 instead of the lateral run. This is the
   // residential branch-cap pattern: lateral ends at a real terminal
   // (CAP), and a branch tee'd off along the way carries the actual
@@ -270,84 +275,84 @@ async function main() {
   // resolves to a terminal.
   //
   // Also tees off cross-address branch B2 that physically crosses to
-  // 3253 W Tiger next door (shared utility line / easement). The B2
-  // entry lives at 3253's address with 3266's L1 as its parent — the
-  // branch tap on 3266's L1 is the bridge.
+  // 101 Maple next door (shared utility line / easement). The B2
+  // entry lives at 101's address with 114's L1 as its parent — the
+  // branch tap on 114's L1 is the bridge.
   await h.addLateralInspection({
     submission: sub1,
     sortOrder: 2,
-    address: addr("3266", "Tiger"),
+    address: addr("114", "Maple"),
     toType: AccessPointType.CAP,
     toId: "1",
     distance: 28.7,
     branchTaps: [
       { branchId: "B1", location: 14.2 },
-      { branchId: "B2", location: 21.6, destinationAddress: addr("3253", "Tiger") },
+      { branchId: "B2", location: 21.6, destinationAddress: addr("101", "Maple") },
     ],
     createdAt: addHours(sub1.workDate, 2),
   });
-  // B1 at 3266 — residential branch reaching the foundation. Together
+  // B1 at 114 — residential branch reaching the foundation. Together
   // with the M→CAP lateral above, this is the branch-cap pattern at
   // residential scale. F→B direction (operator pushed from foundation
   // back to the branch tap on L1).
   await h.addBranchInspection({
     submission: sub1,
     sortOrder: 21,
-    address: addr("3266", "Tiger"),
+    address: addr("114", "Maple"),
     lateralId: "L1",
     branchId: "B1",
     distance: 16.8,
     notes: "Branch reaches the residential foundation. Lateral itself caps off downstream.",
     createdAt: addHours(sub1.workDate, 2),
   });
-  // B2 lives at 3253 — the cross-address branch hosted on 3266's L1.
+  // B2 lives at 101 — the cross-address branch hosted on 114's L1.
   // This is the shared utility line / easement case: a branch tap on
   // one property's lateral physically resolves at a different
-  // property's foundation. The branch entry is scoped to 3253's
+  // property's foundation. The branch entry is scoped to 101's
   // address (its branchId namespace), but its parent lateral is
-  // L1 over at 3266.
+  // L1 over at 114.
   //
-  // Note: 3253 already has its own un-traced B1 ("found-but-untraced"
+  // Note: 101 already has its own un-traced B1 ("found-but-untraced"
   // boring-hazard quirk above), so this cross-address branch must be
-  // B2 to stay unique within 3253's address-wide namespace.
+  // B2 to stay unique within 101's address-wide namespace.
   await h.addBranchInspection({
     submission: sub1,
     sortOrder: 22,
-    address: addr("3253", "Tiger"),
+    address: addr("101", "Maple"),
     lateralId: "L1",
     branchId: "B2",
     distance: 24.6,
-    notes: "Shared utility line — 3253 reached via a branch tap on the neighbor's (3266) lateral.",
+    notes: "Shared utility line — 101 reached via a branch tap on the neighbor's (114) lateral.",
     createdAt: addHours(sub1.workDate, 2),
   });
-  // 3280: M → PL (standard property-line termination)
+  // 128: M → PL (standard property-line termination)
   await h.addLateralInspection({
     submission: sub1,
     sortOrder: 3,
-    address: addr("3280", "Tiger"),
+    address: addr("128", "Maple"),
     distance: 31.2,
     createdAt: addHours(sub1.workDate, 3),
   });
-  // 3281: questionable inspection — roots at 18 ft, will trigger
+  // 129: questionable inspection — roots at 18 ft, will trigger
   // cleanout request later in the week.
   await h.addLateralInspection({
     submission: sub1,
     sortOrder: 4,
-    address: addr("3281", "Tiger"),
+    address: addr("129", "Maple"),
     toType: AccessPointType.F,
     distance: 22.5,
     resultCode: ResultCode.questionable,
     notes: "Roots at 18 ft, may need cutter on second pass. Recommend cleanout install.",
     createdAt: addHours(sub1.workDate, 3),
   });
-  // 3292: intermediate-cleanout split — M → CO 1, then continuation
+  // 140: intermediate-cleanout split — M → CO 1, then continuation
   // CO 1 → F. Two runs joined at the cleanout, together proving the
   // path from main to foundation (composite proof — see
   // docs/pipe-tree/addresses-topology-completeness.md).
   await h.addLateralInspection({
     submission: sub1,
     sortOrder: 5,
-    address: addr("3292", "Tiger"),
+    address: addr("140", "Maple"),
     toType: AccessPointType.CO,
     toId: "1",
     distance: 18.4,
@@ -356,14 +361,14 @@ async function main() {
   await h.addLateralInspection({
     submission: sub1,
     sortOrder: 6,
-    address: addr("3292", "Tiger"),
+    address: addr("140", "Maple"),
     fromType: AccessPointType.CO,
     fromId: "1",
     toType: AccessPointType.F,
     distance: 14.6,
     createdAt: addHours(sub1.workDate, 4),
   });
-  // 3293: M → F — but operator flagged the entry for QC review.
+  // 141: M → F — but operator flagged the entry for QC review.
   // Distance + result are clean but the video had a sketchy moment
   // around the 12 ft mark that the operator wants a second set of
   // eyes on. Tests the QC-flagged entry surface: PM should see this
@@ -371,7 +376,7 @@ async function main() {
   await h.addLateralInspection({
     submission: sub1,
     sortOrder: 7,
-    address: addr("3293", "Tiger"),
+    address: addr("141", "Maple"),
     toType: AccessPointType.F,
     distance: 28.9,
     qcStatus: QcStatus.flagged,
@@ -381,9 +386,9 @@ async function main() {
   });
 
   // ============================================================
-  // DAY 2 — operator finishes Tiger laterals (one fails)
+  // DAY 2 — operator finishes Maple laterals (one fails)
   // ============================================================
-  console.log("  Day 2: remaining Tiger laterals...");
+  console.log("  Day 2: remaining Maple laterals...");
   const sub2 = await h.createSubmission({
     date: daysAgo(12),
     userId: operator.id,
@@ -391,11 +396,11 @@ async function main() {
     status: "locked",
   });
 
-  // 3304: intermediate-cleanout split (M → CO 1, then CO 1 → F)
+  // 152: intermediate-cleanout split (M → CO 1, then CO 1 → F)
   await h.addLateralInspection({
     submission: sub2,
     sortOrder: 0,
-    address: addr("3304", "Tiger"),
+    address: addr("152", "Maple"),
     toType: AccessPointType.CO,
     toId: "1",
     distance: 24.6,
@@ -404,35 +409,35 @@ async function main() {
   await h.addLateralInspection({
     submission: sub2,
     sortOrder: 1,
-    address: addr("3304", "Tiger"),
+    address: addr("152", "Maple"),
     fromType: AccessPointType.CO,
     fromId: "1",
     toType: AccessPointType.F,
     distance: 18.2,
     createdAt: addHours(sub2.workDate, 1),
   });
-  // 3305 fails — Cannot pass bend. Triggers the jetting loop later
+  // 153 fails — Cannot pass bend. Triggers the jetting loop later
   // in the week.
   await h.addLateralInspection({
     submission: sub2,
     sortOrder: 2,
-    address: addr("3305", "Tiger"),
+    address: addr("153", "Maple"),
     distance: 22.4,
     resultCode: ResultCode.unsuccessful,
     notes: "Cannot pass bend at 22 ft. Heavy debris suspected — recommend jetting.",
     createdAt: addHours(sub2.workDate, 2),
   });
-  // 3318 is the orphan — NOT inspected here. Will be done later in F→M direction.
-  // 3319: M → F
+  // 166 is the orphan — NOT inspected here. Will be done later in F→M direction.
+  // 167: M → F
   await h.addLateralInspection({
     submission: sub2,
     sortOrder: 3,
-    address: addr("3319", "Tiger"),
+    address: addr("167", "Maple"),
     toType: AccessPointType.F,
     distance: 31.5,
     createdAt: addHours(sub2.workDate, 3),
   });
-  // 3334: multi-building case. Main lateral L1 reaches the Main House
+  // 182: multi-building case. Main lateral L1 reaches the Main House
   // foundation. Operator finds a branch tap along L1 tagged with
   // building "Back Unit" — that tag REGISTERS the back unit as a
   // second building at this address, which triggers the
@@ -443,7 +448,7 @@ async function main() {
   await h.addLateralInspection({
     submission: sub2,
     sortOrder: 4,
-    address: addr("3334", "Tiger"),
+    address: addr("182", "Maple"),
     building: "Main House",
     lateralId: "L1",
     toType: AccessPointType.F,
@@ -462,7 +467,7 @@ async function main() {
   await h.addBranchInspection({
     submission: sub2,
     sortOrder: 5,
-    address: addr("3334", "Tiger"),
+    address: addr("182", "Maple"),
     building: "Back Unit",
     lateralId: "L1",
     branchId: "B1",
@@ -470,11 +475,11 @@ async function main() {
     notes: "Back unit lateral — single-room ADU with kitchenette + bathroom.",
     createdAt: addHours(sub2.workDate, 5),
   });
-  // 3335: M → CAP
+  // 183: M → CAP
   await h.addLateralInspection({
     submission: sub2,
     sortOrder: 6,
-    address: addr("3335", "Tiger"),
+    address: addr("183", "Maple"),
     toType: AccessPointType.CAP,
     toId: "2",
     distance: 29.7,
@@ -482,9 +487,9 @@ async function main() {
   });
 
   // ============================================================
-  // DAY 3 — Luna mainline + first half of Luna laterals
+  // DAY 3 — Cedar mainline + first half of Cedar laterals
   // ============================================================
-  console.log("  Day 3: Luna mainline + first 6 laterals...");
+  console.log("  Day 3: Cedar mainline + first 6 laterals...");
   const sub3 = await h.createSubmission({
     date: daysAgo(10),
     userId: operator.id,
@@ -495,27 +500,27 @@ async function main() {
   await h.addMainlineInspection({
     submission: sub3,
     sortOrder: 0,
-    mainline: MAINLINES[1], // LUN
+    mainline: MAINLINES[1], // CED
     resultCode: ResultCode.questionable,
     notes:
       "Made it through but debris pocket around 280 ft obscured the video. Recommend jetting before the next CCTV pass.",
     createdAt: addHours(sub3.workDate, 1),
     taps: [
-      { address: addr("3262", "Luna"), location: 38.2 },
-      { address: addr("3265", "Luna"), location: 44.6 },
-      { address: addr("3279", "Luna"), location: 138.5 },
-      { address: addr("3286", "Luna"), location: 198.3 },
-      { address: addr("3291", "Luna"), location: 240.7 },
-      { address: addr("3296", "Luna"), location: 285.4 },
-      { address: addr("3303", "Luna"), location: 342.8 },
-      { address: addr("3306", "Luna"), location: 365.1 },
-      { address: addr("3316", "Luna"), location: 430.6 },
-      { address: addr("3317", "Luna"), location: 437.0 },
-      { address: addr("3328", "Luna"), location: 525.9 },
+      { address: addr("110", "Cedar"), location: 38.2 },
+      { address: addr("113", "Cedar"), location: 44.6 },
+      { address: addr("127", "Cedar"), location: 138.5 },
+      { address: addr("134", "Cedar"), location: 198.3 },
+      { address: addr("139", "Cedar"), location: 240.7 },
+      { address: addr("144", "Cedar"), location: 285.4 },
+      { address: addr("151", "Cedar"), location: 342.8 },
+      { address: addr("154", "Cedar"), location: 365.1 },
+      { address: addr("164", "Cedar"), location: 430.6 },
+      { address: addr("165", "Cedar"), location: 437.0 },
+      { address: addr("176", "Cedar"), location: 525.9 },
     ],
   });
 
-  // 3262: M → EWZ 1 (end of work zone — operator hit the project
+  // 110: M → EWZ 1 (end of work zone — operator hit the project
   // boundary, didn't visually verify a real terminal). Always
   // inferential per the spec. EWZ is NOT in TERMINAL_TYPE_IDS today,
   // so the lateral's derived status is `incomplete` — no F, no CAP,
@@ -525,23 +530,23 @@ async function main() {
   await h.addLateralInspection({
     submission: sub3,
     sortOrder: 1,
-    address: addr("3262", "Luna"),
+    address: addr("110", "Cedar"),
     toType: AccessPointType.EWZ,
     toId: "1",
     distance: 26.4,
     notes: "Lost camera signal at 26 ft, walked the rest with sonde to property line.",
     createdAt: addHours(sub3.workDate, 2),
   });
-  // 3265: M → F
+  // 113: M → F
   await h.addLateralInspection({
     submission: sub3,
     sortOrder: 2,
-    address: addr("3265", "Luna"),
+    address: addr("113", "Cedar"),
     toType: AccessPointType.F,
     distance: 28.1,
     createdAt: addHours(sub3.workDate, 2),
   });
-  // 3279: M → CO 1 standalone — no continuation pushed past the
+  // 127: M → CO 1 standalone — no continuation pushed past the
   // cleanout. CO is intermediate, never an endpoint, so the lateral
   // doesn't reach a real terminal. The lateral's derived status is
   // `incomplete` — its elected segments don't reach F, PL, or CAP.
@@ -550,27 +555,27 @@ async function main() {
   await h.addLateralInspection({
     submission: sub3,
     sortOrder: 3,
-    address: addr("3279", "Luna"),
+    address: addr("127", "Cedar"),
     toType: AccessPointType.CO,
     toId: "1",
     distance: 14.2,
     notes: "Pushed to CO 1 from main side, never continued from cleanout. Run is half-done.",
     createdAt: addHours(sub3.workDate, 3),
   });
-  // 3286: failed lateral — debris pocket the camera couldn't pass.
+  // 134: failed lateral — debris pocket the camera couldn't pass.
   // Triggers an unresolved jetting request later in the week (no
   // completion within the seed window — tests the pending lateral
-  // jetting surface, the counterpart to 3305's resolved loop).
+  // jetting surface, the counterpart to 153's resolved loop).
   await h.addLateralInspection({
     submission: sub3,
     sortOrder: 4,
-    address: addr("3286", "Luna"),
+    address: addr("134", "Cedar"),
     distance: 19.8,
     resultCode: ResultCode.unsuccessful,
     notes: "Cannot pass debris pocket at 19 ft. Recommend jetting before re-attempt.",
     createdAt: addHours(sub3.workDate, 3),
   });
-  // 3291: M → F happy path, PLUS an untagged "just pipe" branch.
+  // 139: M → F happy path, PLUS an untagged "just pipe" branch.
   //
   // Along the M → F run the operator spotted a branch tap — looked
   // like an old kitchen remodel leftover or a sealed yard drain
@@ -595,7 +600,7 @@ async function main() {
   await h.addLateralInspection({
     submission: sub3,
     sortOrder: 5,
-    address: addr("3291", "Luna"),
+    address: addr("139", "Cedar"),
     toType: AccessPointType.F,
     distance: 30.2,
     notes:
@@ -603,12 +608,12 @@ async function main() {
     branchTaps: [{ branchId: "B1", location: 12.4 }],
     createdAt: addHours(sub3.workDate, 4),
   });
-  // 3291 B1 — untagged sub-line branch. Operator pushed B → CAP
+  // 139 B1 — untagged sub-line branch. Operator pushed B → CAP
   // and reached a real sealed cap. No building tag = no F demand.
   await h.addBranchInspection({
     submission: sub3,
     sortOrder: 13,
-    address: addr("3291", "Luna"),
+    address: addr("139", "Cedar"),
     lateralId: "L1",
     branchId: "B1",
     fromType: AccessPointType.B,
@@ -620,20 +625,20 @@ async function main() {
       "Pushed from B1 outward. Real sealed cap at 7.4 ft — looks like an old yard drain or sub-line from a historical remodel. Just pipe, no building.",
     createdAt: addHours(sub3.workDate, 4),
   });
-  // 3296 needs customer access — first attempt logged here
+  // 144 needs customer access — first attempt logged here
   await h.addCustomerAccess({
     submission: sub3,
     sortOrder: 6,
-    address: addr("3296", "Luna"),
+    address: addr("144", "Cedar"),
     attemptTime: "10:15",
     notes: "No answer at front door, knocked twice. Left card.",
     createdAt: addHours(sub3.workDate, 5),
   });
 
   // ============================================================
-  // DAY 4 — second half of Luna laterals + 2nd customer access
+  // DAY 4 — second half of Cedar laterals + 2nd customer access
   // ============================================================
-  console.log("  Day 4: remaining Luna laterals + repair request...");
+  console.log("  Day 4: remaining Cedar laterals + repair request...");
   const sub4 = await h.createSubmission({
     date: daysAgo(9),
     userId: operator.id,
@@ -641,17 +646,17 @@ async function main() {
     status: "locked",
   });
 
-  // 3303: M → CO "P-Trap" — operator stopped at the p-trap (couldn't
+  // 151: M → CO "P-Trap" — operator stopped at the p-trap (couldn't
   // push further). The CO id is a non-numeric label, exercising any
-  // UI assumption that CO ids are numeric. Like 3279, the lateral's
+  // UI assumption that CO ids are numeric. Like 127, the lateral's
   // derived status is `incomplete` — CO is never a terminal on its
   // own, and no follow-up inspection pushes past it. The
   // "meaningfully-designated CO as terminal claim" case is exercised
-  // separately at 21325 S Feland (see CO RVDUMP in Day 6 below).
+  // separately at 441 Orchard (see CO RVDUMP in Day 6 below).
   await h.addLateralInspection({
     submission: sub4,
     sortOrder: 0,
-    address: addr("3303", "Luna"),
+    address: addr("151", "Cedar"),
     toType: AccessPointType.CO,
     toId: "P-Trap",
     distance: 27.6,
@@ -659,12 +664,12 @@ async function main() {
       "Stopped at p-trap, no further push possible. Recommend cleanout install upstream of trap.",
     createdAt: addHours(sub4.workDate, 1),
   });
-  // 3306: intermediate-cleanout split (M → CO 1, then CO 1 → F).
+  // 154: intermediate-cleanout split (M → CO 1, then CO 1 → F).
   // Composite proof — two runs joined at the cleanout reach foundation.
   await h.addLateralInspection({
     submission: sub4,
     sortOrder: 1,
-    address: addr("3306", "Luna"),
+    address: addr("154", "Cedar"),
     toType: AccessPointType.CO,
     toId: "1",
     distance: 16.8,
@@ -673,43 +678,43 @@ async function main() {
   await h.addLateralInspection({
     submission: sub4,
     sortOrder: 2,
-    address: addr("3306", "Luna"),
+    address: addr("154", "Cedar"),
     fromType: AccessPointType.CO,
     fromId: "1",
     toType: AccessPointType.F,
     distance: 12.6,
     createdAt: addHours(sub4.workDate, 1),
   });
-  // 3316: M → PL
+  // 164: M → PL
   await h.addLateralInspection({
     submission: sub4,
     sortOrder: 3,
-    address: addr("3316", "Luna"),
+    address: addr("164", "Cedar"),
     distance: 24.8,
     createdAt: addHours(sub4.workDate, 2),
   });
-  // 3317: M → F
+  // 165: M → F
   await h.addLateralInspection({
     submission: sub4,
     sortOrder: 4,
-    address: addr("3317", "Luna"),
+    address: addr("165", "Cedar"),
     toType: AccessPointType.F,
     distance: 33.1,
     createdAt: addHours(sub4.workDate, 2),
   });
-  // 3328: M → PL
+  // 176: M → PL
   await h.addLateralInspection({
     submission: sub4,
     sortOrder: 5,
-    address: addr("3328", "Luna"),
+    address: addr("176", "Cedar"),
     distance: 28.8,
     createdAt: addHours(sub4.workDate, 3),
   });
-  // 2nd customer access attempt at 3296
+  // 2nd customer access attempt at 144
   await h.addCustomerAccess({
     submission: sub4,
     sortOrder: 5,
-    address: addr("3296", "Luna"),
+    address: addr("144", "Cedar"),
     attemptTime: "14:30",
     notes: "No answer. Dog barking inside. Left another card.",
     createdAt: addHours(sub4.workDate, 4),
@@ -724,9 +729,9 @@ async function main() {
   );
 
   // ============================================================
-  // DAY 5 — Haslam mainline + Haslam laterals + 3rd CA + jetting request
+  // DAY 5 — Walnut mainline + Walnut laterals + 3rd CA + jetting request
   // ============================================================
-  console.log("  Day 5: Haslam + escalation + jetting request...");
+  console.log("  Day 5: Walnut + escalation + jetting request...");
   const sub5 = await h.createSubmission({
     date: daysAgo(7),
     userId: operator.id,
@@ -737,53 +742,53 @@ async function main() {
   await h.addMainlineInspection({
     submission: sub5,
     sortOrder: 0,
-    mainline: MAINLINES[2], // HAS
+    mainline: MAINLINES[2], // WAL
     createdAt: addHours(sub5.workDate, 1),
     taps: [
-      { address: addr("21305", "Haslam"), location: 45.2 },
-      { address: addr("21320", "Haslam"), location: 95.8 },
-      { address: addr("21321", "Haslam"), location: 102.4 },
-      { address: addr("21333", "Haslam"), location: 245.7 },
-      { address: addr("21347", "Haslam"), location: 380.5 },
-      { address: addr("21361", "Haslam"), location: 510.3 },
+      { address: addr("421", "Walnut"), location: 45.2 },
+      { address: addr("436", "Walnut"), location: 95.8 },
+      { address: addr("437", "Walnut"), location: 102.4 },
+      { address: addr("449", "Walnut"), location: 245.7 },
+      { address: addr("463", "Walnut"), location: 380.5 },
+      { address: addr("477", "Walnut"), location: 510.3 },
     ],
   });
-  // 21305: M → F
+  // 421: M → F
   await h.addLateralInspection({
     submission: sub5,
     sortOrder: 1,
-    address: addr("21305", "Haslam"),
+    address: addr("421", "Walnut"),
     toType: AccessPointType.F,
     distance: 31.4,
     createdAt: addHours(sub5.workDate, 2),
   });
-  // 21320: M → PL
+  // 436: M → PL
   await h.addLateralInspection({
     submission: sub5,
     sortOrder: 2,
-    address: addr("21320", "Haslam"),
+    address: addr("436", "Walnut"),
     distance: 27.9,
     createdAt: addHours(sub5.workDate, 2),
   });
-  // 21321: M → CAP
+  // 437: M → CAP
   await h.addLateralInspection({
     submission: sub5,
     sortOrder: 3,
-    address: addr("21321", "Haslam"),
+    address: addr("437", "Walnut"),
     toType: AccessPointType.CAP,
     toId: "1",
     distance: 30.6,
     createdAt: addHours(sub5.workDate, 3),
   });
-  // 21333: M → PL
+  // 449: M → PL
   await h.addLateralInspection({
     submission: sub5,
     sortOrder: 4,
-    address: addr("21333", "Haslam"),
+    address: addr("449", "Walnut"),
     distance: 29.3,
     createdAt: addHours(sub5.workDate, 3),
   });
-  // 21347: multi-building FAILURE case.
+  // 463: multi-building FAILURE case.
   //
   // Main lateral L1 reaches the Main House foundation (M → F,
   // distance 33.7 ft). Along the way the operator discovered a
@@ -815,7 +820,7 @@ async function main() {
   await h.addLateralInspection({
     submission: sub5,
     sortOrder: 5,
-    address: addr("21347", "Haslam"),
+    address: addr("463", "Walnut"),
     toType: AccessPointType.F,
     distance: 33.7,
     notes:
@@ -823,14 +828,14 @@ async function main() {
     branchTaps: [{ branchId: "B1", location: 18.4, destinationBuilding: "Granny Flat" }],
     createdAt: addHours(sub5.workDate, 4),
   });
-  // 21347 B1 — branch inspection pushed B → CAP direction. The
+  // 463 B1 — branch inspection pushed B → CAP direction. The
   // operator couldn't access the granny flat interior to do an
   // F → B run, so they pushed from the tap point outward and hit
   // a sealed cap about 6 ft in. Granny Flat has no F.
   await h.addBranchInspection({
     submission: sub5,
     sortOrder: 13,
-    address: addr("21347", "Haslam"),
+    address: addr("463", "Walnut"),
     building: "Granny Flat",
     lateralId: "L1",
     branchId: "B1",
@@ -843,35 +848,35 @@ async function main() {
       "Pushed from B1 toward the granny flat. Branch dead-ends at a sealed CAP about 6 ft in — either historically capped or the granny flat is plumbed elsewhere. No F reached.",
     createdAt: addHours(sub5.workDate, 4),
   });
-  // 21361: M → PL
+  // 477: M → PL
   await h.addLateralInspection({
     submission: sub5,
     sortOrder: 6,
-    address: addr("21361", "Haslam"),
+    address: addr("477", "Walnut"),
     distance: 28.1,
     createdAt: addHours(sub5.workDate, 4),
   });
 
-  // 3rd customer access attempt at 3296 → escalation triggered
+  // 3rd customer access attempt at 144 → escalation triggered
   await h.addCustomerAccess({
     submission: sub5,
     sortOrder: 7,
-    address: addr("3296", "Luna"),
+    address: addr("144", "Cedar"),
     attemptTime: "09:00",
     notes: "Third attempt — no answer. Owner unreachable. Recommend access escalation.",
     createdAt: addHours(sub5.workDate, 5),
   });
 
-  // Jetting request for 3305 W Tiger (the failed lateral from Day 2)
+  // Jetting request for 153 Maple (the failed lateral from Day 2)
   await h.addLateralJettingRequest({
     submission: sub5,
     sortOrder: 8,
-    address: addr("3305", "Tiger"),
+    address: addr("153", "Maple"),
     reason: "Cannot pass bend at 22 ft from D2 inspection. Heavy debris suspected.",
     createdAt: addHours(sub5.workDate, 6),
   });
 
-  // PENDING cleanout request at 3280 W Tiger — operator flagged this
+  // PENDING cleanout request at 128 Maple — operator flagged this
   // for cleanout install but it never gets resolved within the seed
   // window (no matching cleanout install pair). Tests the unresolved
   // action item surface: PMs see this as outstanding work that's been
@@ -879,7 +884,7 @@ async function main() {
   await h.addLateralCleanoutRequest({
     submission: sub5,
     sortOrder: 9,
-    address: addr("3280", "Tiger"),
+    address: addr("128", "Maple"),
     reason:
       "Lateral pulls hard at 25 ft. No direct access — recommend cleanout install for future inspections.",
     lateralDepth: 30,
@@ -887,47 +892,47 @@ async function main() {
   });
 
   // PENDING (unresolved) mainline jetting request — scoped to the
-  // Tiger main (MH 100 → MH 101). Day 1 hit a heavy debris pocket the
+  // Maple main (MH 100 → MH 101). Day 1 hit a heavy debris pocket the
   // camera couldn't clear; operator wants the jetter on the public
   // main itself. No completion pair — stays unresolved through the
   // seed window. Tests the mainline-tab "needs jetting" tag.
   await h.addMainlineJettingRequest({
     submission: sub5,
     sortOrder: 10,
-    mainline: MAINLINES[0], // TIG
+    mainline: MAINLINES[0], // MAP
     reason:
-      "Heavy debris on Tiger main between MH 100 and MH 101 around the 220 ft mark. Camera couldn't clear it on the D1 run — needs jetter on the public main before re-inspection.",
+      "Heavy debris on Maple main between MH 100 and MH 101 around the 220 ft mark. Camera couldn't clear it on the D1 run — needs jetter on the public main before re-inspection.",
     createdAt: addHours(sub5.workDate, 6),
   });
 
-  // RESOLVED mainline jetting request — Luna main (MH 102 → MH 103).
+  // RESOLVED mainline jetting request — Cedar main (MH 102 → MH 103).
   // Pairs with addMainlineJettingDone in sub7 below. Together they
   // exercise the mainline jetting request → completion loop, the
-  // counterpart to TIG's still-pending case above.
+  // counterpart to MAP's still-pending case above.
   await h.addMainlineJettingRequest({
     submission: sub5,
     sortOrder: 11,
-    mainline: MAINLINES[1], // LUN
+    mainline: MAINLINES[1], // CED
     reason:
-      "Operator flagged a debris pocket on Luna main around 280 ft during the D3 run. Recommend jetting before any further CCTV passes on this segment.",
+      "Operator flagged a debris pocket on Cedar main around 280 ft during the D3 run. Recommend jetting before any further CCTV passes on this segment.",
     createdAt: addHours(sub5.workDate, 6),
   });
 
-  // PENDING (unresolved) lateral jetting request — 3286 W Luna failed
+  // PENDING (unresolved) lateral jetting request — 134 Cedar failed
   // on Day 3 (debris at 19 ft). No completion pair — stays unresolved
-  // through the seed window. The counterpart to 3305 W Tiger's
+  // through the seed window. The counterpart to 153 Maple's
   // resolved loop. Tests the addresses-tab "needs jetting" tag in its
   // pending state.
   await h.addLateralJettingRequest({
     submission: sub5,
     sortOrder: 12,
-    address: addr("3286", "Luna"),
+    address: addr("134", "Cedar"),
     reason: "Debris pocket at 19 ft from D3 inspection. Lateral can't be cleared until jetted.",
     createdAt: addHours(sub5.workDate, 6),
   });
 
   // ============================================================
-  // DAY 6 — F→M ORPHAN: 3318 W Tiger lateral inspected via reversal
+  // DAY 6 — F→M ORPHAN: 166 Maple lateral inspected via reversal
   //   (no parent mainline tap exists for this address)
   // ============================================================
   console.log("  Day 6: orphan F→M lateral + bad-pin tap quirk...");
@@ -938,14 +943,14 @@ async function main() {
     status: "locked",
   });
 
-  // F→M reversal at 3318 W Tiger. The original Tiger mainline run on
-  // Day 1 missed this address — there's no Tap row for 3318 on the
-  // TIG mainline entry. Future feature: identify orphaned laterals
+  // F→M reversal at 166 Maple. The original Maple mainline run on
+  // Day 1 missed this address — there's no Tap row for 166 on the
+  // MAP mainline entry. Future feature: identify orphaned laterals
   // and let PMs force re-inspection of the likely parent mainline.
   await h.addLateralInspection({
     submission: sub6,
     sortOrder: 0,
-    address: addr("3318", "Tiger"),
+    address: addr("166", "Maple"),
     fromType: AccessPointType.F,
     toType: AccessPointType.M,
     isContinuation: true,
@@ -954,40 +959,40 @@ async function main() {
     createdAt: addHours(sub6.workDate, 1),
   });
 
-  // Public Feland mainline + the 4 residential laterals on Feland.
-  // The school at 21304 is intentionally NOT a lateral tap on this
+  // Public Orchard mainline + the 4 residential laterals on Orchard.
+  // The school at 420 is intentionally NOT a lateral tap on this
   // public main — it has its own dedicated MH-to-MH feeder (next
   // mainline below).
   await h.addMainlineInspection({
     submission: sub6,
     sortOrder: 1,
-    mainline: MAINLINES[3], // FEL
+    mainline: MAINLINES[3], // ORC
     createdAt: addHours(sub6.workDate, 2),
     taps: [
-      { address: addr("21285", "Feland"), location: 35.8 },
-      { address: addr("21295", "Feland"), location: 142.6 },
-      { address: addr("21325", "Feland"), location: 360.4 },
-      { address: addr("21341", "Feland"), location: 478.9 },
+      { address: addr("401", "Orchard"), location: 35.8 },
+      { address: addr("411", "Orchard"), location: 142.6 },
+      { address: addr("441", "Orchard"), location: 360.4 },
+      { address: addr("457", "Orchard"), location: 478.9 },
     ],
   });
-  // 21285: M → PL
+  // 401: M → PL
   await h.addLateralInspection({
     submission: sub6,
     sortOrder: 2,
-    address: addr("21285", "Feland"),
+    address: addr("401", "Orchard"),
     distance: 31.2,
     createdAt: addHours(sub6.workDate, 3),
   });
-  // 21295: M → F
+  // 411: M → F
   await h.addLateralInspection({
     submission: sub6,
     sortOrder: 3,
-    address: addr("21295", "Feland"),
+    address: addr("411", "Orchard"),
     toType: AccessPointType.F,
     distance: 28.6,
     createdAt: addHours(sub6.workDate, 3),
   });
-  // 21325: M → CO "RVDUMP" — meaningfully-designated CO terminal
+  // 441: M → CO "RVDUMP" — meaningfully-designated CO terminal
   // claim. The owner has an RV dump station on the property and
   // the operator reached a cleanout clearly labeled "RVDUMP" on
   // the lid, with piping consistent with an RV waste dump setup
@@ -1003,15 +1008,15 @@ async function main() {
   // or sends it back.
   //
   // Today: the PM-validation bucket doesn't exist yet. The lateral's
-  // derived status is `incomplete` — identical rendering to 3279 and
-  // 3303 above, because CO is never a terminal on its own in the
+  // derived status is `incomplete` — identical rendering to 127 and
+  // 151 above, because CO is never a terminal on its own in the
   // current code. When a dedicated "needs review" bucket lands, this
   // case should split from the plain-incomplete bucket based on the
   // non-numeric CO id and PM adjudication.
   await h.addLateralInspection({
     submission: sub6,
     sortOrder: 4,
-    address: addr("21325", "Feland"),
+    address: addr("441", "Orchard"),
     toType: AccessPointType.CO,
     toId: "RVDUMP",
     distance: 27.8,
@@ -1019,11 +1024,11 @@ async function main() {
       "Reached a cleanout labeled 'RVDUMP' at the end of the run. Owner confirms it's the RV dump station. No building past here — the lateral serves the dump exclusively. PM validation recommended.",
     createdAt: addHours(sub6.workDate, 4),
   });
-  // 21341: M → CAP
+  // 457: M → CAP
   await h.addLateralInspection({
     submission: sub6,
     sortOrder: 5,
-    address: addr("21341", "Feland"),
+    address: addr("457", "Orchard"),
     toType: AccessPointType.CAP,
     toId: "1",
     distance: 30.5,
@@ -1034,7 +1039,7 @@ async function main() {
   // SCHOOL — expansive property with dedicated MH feeder, multiple
   // buildings each with their own lateral, and dozens of branches.
   //
-  // Topology: public Feland MH 103 connects via a direct MH-to-MH
+  // Topology: public Orchard MH 103 connects via a direct MH-to-MH
   // feeder mainline into MH 200 (the school's private manhole inside
   // their property). From MH 200, separate laterals fan out to each
   // building on the campus. Each building's lateral has its own
@@ -1053,7 +1058,7 @@ async function main() {
     notes:
       "Direct MH-to-MH feeder into the elementary school's private MH 200. Five distinct lateral runs off this main, one per campus building, all sharing the same USPS address.",
     createdAt: addHours(sub6.workDate, 6),
-    // The school is one USPS address (21304 S Feland Ave) with five
+    // The school is one USPS address (420 Orchard Ave) with five
     // physical lateral runs, each serving a different building. They
     // share the same address but have unique lateralIds (L1-L5) — the
     // building field is the human-readable label for which lateral
@@ -1063,30 +1068,30 @@ async function main() {
     // (houseNumber, streetName, building, lateralId). Building MUST
     // match — see docs/pipe-tree/addresses-laterals-branches.md for the rule.
     taps: [
-      { address: addr("21304", "Feland"), building: "Main Bldg", lateralId: "L1", location: 38.4 },
-      { address: addr("21304", "Feland"), building: "Cafeteria", lateralId: "L2", location: 78.6 },
-      { address: addr("21304", "Feland"), building: "Gymnasium", lateralId: "L3", location: 132.8 },
+      { address: addr("420", "Orchard"), building: "Main Bldg", lateralId: "L1", location: 38.4 },
+      { address: addr("420", "Orchard"), building: "Cafeteria", lateralId: "L2", location: 78.6 },
+      { address: addr("420", "Orchard"), building: "Gymnasium", lateralId: "L3", location: 132.8 },
       {
-        address: addr("21304", "Feland"),
+        address: addr("420", "Orchard"),
         building: "Maintenance",
         lateralId: "L4",
         location: 184.2,
       },
       {
-        address: addr("21304", "Feland"),
+        address: addr("420", "Orchard"),
         building: "Portables",
         lateralId: "L5",
         location: 228.5,
-        latitudeOverride: addr("21304", "Feland").latitude + 0.0008,
-        longitudeOverride: addr("21304", "Feland").longitude - 0.0008,
+        latitudeOverride: addr("420", "Orchard").latitude + 0.0008,
+        longitudeOverride: addr("420", "Orchard").longitude - 0.0008,
       },
     ],
   });
 
-  // School laterals — same USPS address (21304), unique lateralIds
+  // School laterals — same USPS address (420), unique lateralIds
   // L1-L5, building tag is the human-readable label for which run goes
   // where. Each lateral has 1-3 branches feeding individual rooms.
-  const school = addr("21304", "Feland");
+  const school = addr("420", "Orchard");
 
   // Branch IDs are address-wide unique — B1..B11 across all 5
   // school laterals. Each parent lateral has branch tap rows so the
@@ -1293,8 +1298,8 @@ async function main() {
   });
 
   // ============================================================
-  // DAY 7 — Jetting completion + RE-ELECTION of 3305 W Tiger lateral
-  //   + cleanout request for 3281 (the questionable from D1)
+  // DAY 7 — Jetting completion + RE-ELECTION of 153 Maple lateral
+  //   + cleanout request for 129 (the questionable from D1)
   // ============================================================
   console.log("  Day 7: jetting done + re-inspection (election) + cleanout request...");
   const sub7 = await h.createSubmission({
@@ -1304,26 +1309,26 @@ async function main() {
     status: "locked",
   });
 
-  // Lateral jetting completion — paired with the 3305 request from D5
+  // Lateral jetting completion — paired with the 153 request from D5
   await h.addLateralJetting({
     submission: sub7,
     sortOrder: 0,
-    address: addr("3305", "Tiger"),
+    address: addr("153", "Maple"),
     passes: 3,
     createdAt: addHours(sub7.workDate, 1),
   });
 
-  // Mainline jetting completion — paired with the LUN main request
+  // Mainline jetting completion — paired with the CED main request
   // from D5. Resolves the mainline-scoped jetting loop.
   await h.addMainlineJetting({
     submission: sub7,
     sortOrder: 4,
-    mainline: MAINLINES[1], // LUN
+    mainline: MAINLINES[1], // CED
     passes: 4,
     createdAt: addHours(sub7.workDate, 1),
   });
 
-  // Re-inspection of 3305 W Tiger lateral. Under the dynamic
+  // Re-inspection of 153 Maple lateral. Under the dynamic
   // election model this is just a new lateral inspection with a
   // later `createdAt` — the pipe-tree
   // query layer automatically picks it as the canonical run for its
@@ -1334,27 +1339,27 @@ async function main() {
   await h.addLateralInspection({
     submission: sub7,
     sortOrder: 1,
-    address: addr("3305", "Tiger"),
+    address: addr("153", "Maple"),
     distance: 30.8,
     notes: "Re-inspection after jetting cleared the bend. Run completed to PL with no obstruction.",
     createdAt: addHours(sub7.workDate, 2),
   });
 
-  // Cleanout request for 3281 W Tiger (the questionable one from D1)
+  // Cleanout request for 129 Maple (the questionable one from D1)
   await h.addLateralCleanoutRequest({
     submission: sub7,
     sortOrder: 2,
-    address: addr("3281", "Tiger"),
+    address: addr("129", "Maple"),
     reason: "Roots at 18 ft from D1 inspection. Cleanout needed for direct access.",
     lateralDepth: 36,
     createdAt: addHours(sub7.workDate, 3),
   });
 
-  // Orphaned branch at 3317 W Luna — homeowner called operator back
+  // Orphaned branch at 165 Cedar — homeowner called operator back
   // to look at a cleanout they found in the side yard that nobody
   // had looked at during the D4 inspection. Operator pushed F→B1
   // from that cleanout and reached the house, but the original D4
-  // L1 inspection of 3317 never captured a branch tap for B1 —
+  // L1 inspection of 165 never captured a branch tap for B1 —
   // either the operator missed it on video, the tap IS there but
   // unannotated, or the branch tees off the lateral in a stretch
   // that was never traced. Either way, this branch inspection has
@@ -1366,14 +1371,14 @@ async function main() {
   // Tap rows comes up empty, so the branch surfaces in PM review
   // territory. PM resolution paths:
   //   (a) re-watch the D4 L1 video, find the missed tap, add it
-  //       retroactively on the D4 3317 L1 entry
-  //   (b) re-inspect 3317 L1 to capture the tap properly
+  //       retroactively on the D4 165 L1 entry
+  //   (b) re-inspect 165 L1 to capture the tap properly
   //   (c) PM override if B1 genuinely doesn't connect to L1 (sealed
   //       sub-line from a prior plumbing reroute)
   await h.addBranchInspection({
     submission: sub7,
     sortOrder: 5,
-    address: addr("3317", "Luna"),
+    address: addr("165", "Cedar"),
     lateralId: "L1",
     branchId: "B1",
     distance: 19.4,
@@ -1386,7 +1391,7 @@ async function main() {
   await h.addNote(
     sub7,
     3,
-    "Project access changed: gate code at south Feland entrance is now 1234. Previous code retired.",
+    "Project access changed: gate code at south Orchard entrance is now 1234. Previous code retired.",
     addHours(sub7.workDate, 4),
   );
 
@@ -1402,11 +1407,11 @@ async function main() {
     status: "submitted",
   });
 
-  // Cleanout install at 3281 W Tiger (resolves the request from D7)
+  // Cleanout install at 129 Maple (resolves the request from D7)
   await h.addLateralCleanoutInstall({
     submission: sub8,
     sortOrder: 0,
-    address: addr("3281", "Tiger"),
+    address: addr("129", "Maple"),
     installLocation: "Front yard, 4 ft east of front porch",
     depth: 36,
     materials: "4 in PVC SCH40 cleanout, 2x 4 in CI-PL Fernco couplings, brass cap",
@@ -1417,11 +1422,11 @@ async function main() {
   await h.addTrafficControl(
     sub8,
     1,
-    "Tree branches obstructing CO 1 at 3304 W Tiger Ave. Need lane closure for trimming.",
+    "Tree branches obstructing CO 1 at 152 Maple Ave. Need lane closure for trimming.",
     addHours(sub8.workDate, 2),
   );
 
-  // Cleanout install follow-up at 3281 W Tiger — completes the
+  // Cleanout install follow-up at 129 Maple — completes the
   // request → install → re-inspection chain. The original D1 lateral
   // was M → F questionable (roots at 18 ft). After the new CO 1 was
   // installed earlier today, operator pushed both halves through the
@@ -1435,7 +1440,7 @@ async function main() {
   await h.addLateralInspection({
     submission: sub8,
     sortOrder: 2,
-    address: addr("3281", "Tiger"),
+    address: addr("129", "Maple"),
     toType: AccessPointType.CO,
     toId: "1",
     distance: 8.4,
@@ -1445,7 +1450,7 @@ async function main() {
   await h.addLateralInspection({
     submission: sub8,
     sortOrder: 3,
-    address: addr("3281", "Tiger"),
+    address: addr("129", "Maple"),
     fromType: AccessPointType.CO,
     fromId: "1",
     toType: AccessPointType.F,
@@ -1465,7 +1470,7 @@ async function main() {
     status: "draft",
   });
 
-  // One open draft entry — operator started a Tiger mainline re-inspection
+  // One open draft entry — operator started a Maple mainline re-inspection
   // (e.g. spot-checking the orphan area) but hasn't finalized yet.
   // DraftEntry.entryType lives on the row post-CTI; `data` holds the
   // typed partial form state under the matching typed child key.

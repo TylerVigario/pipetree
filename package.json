@@ -28,7 +28,7 @@
     "clean": "tsx scripts/clean.ts",
     "db:migrate": "prisma migrate deploy",
     "db:seed": "prisma db seed",
-    "db:seed:riverdale": "tsx scripts/dev/seed-riverdale.ts",
+    "db:seed:anytown": "tsx scripts/dev/seed-anytown.ts",
     "db:seed:spec-coverage": "tsx scripts/dev/seed-spec-coverage.ts",
     "db:seed:users": "tsx scripts/dev/seed-users.ts",
     "dev": "cross-env NODE_ENV=development DEV_SW=1 tsx server.ts",

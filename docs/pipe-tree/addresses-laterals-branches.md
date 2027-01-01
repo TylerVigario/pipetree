@@ -462,10 +462,10 @@ handles naturally:
   flat IDs the join is "B3 joins B7" — one namespace. With
   per-lateral scoping, every cross-lateral join carries permanent
   qualification noise like `L1.B3 joins L2.B2`.
-- **Across addresses:** a branch on 3306 reached via 3304's L1 is
-  identified as `B1 at 3306`. Per-lateral scoping would need a
+- **Across addresses:** a branch on 154 reached via 152's L1 is
+  identified as `B1 at 154`. Per-lateral scoping would need a
   qualifier (`L1.B1`) referring to a lateral that doesn't exist at
-  3306 — a lie. Flat per-destination-address works naturally.
+  154 — a lie. Flat per-destination-address works naturally.
 
 Trade-off: operators must glance at the destination's existing
 branches to pick the next free number. A few seconds of friction
