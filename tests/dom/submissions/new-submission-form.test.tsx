@@ -39,7 +39,7 @@ vi.mock("@/components/ui/location-picker", () => ({
 
 import { NewDailyForm } from "@/app/(dashboard)/submissions/new/new-submission-form";
 
-const PROJECTS = [{ id: 11, name: "RIVERDALE", active: true }];
+const PROJECTS = [{ id: 11, name: "ANYTOWN", active: true }];
 const TRUCKS = [{ id: 5, name: "Truck 5", friendlyName: null }];
 const BASE = {
   projects: PROJECTS,
@@ -69,7 +69,7 @@ function routedFetch(submissions?: Response | (() => Response)) {
       return Promise.resolve(r ?? json({ id: 77 }, 201));
     }
     if (url.includes("/api/places/reverse-geocode")) {
-      return Promise.resolve(json({ city: "Riverdale", state: "CA" }));
+      return Promise.resolve(json({ city: "Anytown", state: "CA" }));
     }
     if (url.includes("/api/projects")) return Promise.resolve(json({ id: 50 }, 201));
     if (url.includes("/api/clients")) return Promise.resolve(json({ id: 9 }, 201));
@@ -112,7 +112,7 @@ describe("NewDailyForm", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     renderWithProviders(<NewDailyForm {...BASE} />);
-    selectExistingProject("RIVERDALE");
+    selectExistingProject("ANYTOWN");
     submitForm();
 
     await vi.waitFor(() => expect(submissionCall(fetchMock)).toBeTruthy());
@@ -156,7 +156,7 @@ describe("NewDailyForm", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     renderWithProviders(<NewDailyForm {...BASE} />);
-    selectExistingProject("RIVERDALE");
+    selectExistingProject("ANYTOWN");
     submitForm();
 
     await vi.waitFor(() => expect(routerPush).toHaveBeenCalledWith("/submissions/99"));
@@ -173,7 +173,7 @@ describe("NewDailyForm", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     renderWithProviders(<NewDailyForm {...BASE} />);
-    selectExistingProject("RIVERDALE");
+    selectExistingProject("ANYTOWN");
     submitForm();
 
     expect(await screen.findByText("Truck already dispatched")).toBeInTheDocument();

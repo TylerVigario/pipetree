@@ -42,7 +42,7 @@ Listed top-to-bottom. Section ordering is iterable; the data each section reads 
 
 ### 1. Header
 
-- Address line: `3304 W Tiger Ave` (+ building name when present).
+- Address line: `152 Maple Ave` (+ building name when present).
 - Status verdict: `Done` / `In progress` / `Blocked` with the same tone the addresses tab uses. **Suppressed entirely for NR addresses** — work-completion doesn't apply, so a "Done / In progress" framing would mislead. NR addresses render obligation prominently (see next bullet) and omit the verdict badge.
 - Obligation level: Full / PL / NR (with the strictest-wins indicator if multi-tap). For NR addresses this is the **primary** header element — "Not Requested — out of scope" is the headline. Data-integrity diagnostics (unlinked / conflicting declarations) still surface below even on NR addresses, since those are obligation-independent.
 - Quick metadata: project name, mainline tap source, last-touched date.

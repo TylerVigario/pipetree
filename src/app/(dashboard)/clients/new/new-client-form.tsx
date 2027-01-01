@@ -58,7 +58,7 @@ export function NewClientForm() {
           id="client-name"
           type="text"
           {...register("name")}
-          placeholder="e.g. City of Riverdale"
+          placeholder="e.g. City of Anytown"
           required
           autoFocus
           className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-[#1e3a5f]"

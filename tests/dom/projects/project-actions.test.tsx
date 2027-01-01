@@ -26,12 +26,12 @@ function renderActions(over: Partial<Parameters<typeof ProjectActions>[0]> = {})
   return renderWithProviders(
     <ProjectActions
       projectId={7}
-      currentName="Riverdale Sewer"
+      currentName="Anytown Sewer"
       currentClientId={3}
       currentClientName="Acme"
       currentLat={40}
       currentLng={-74}
-      currentCity="Riverdale"
+      currentCity="Anytown"
       currentState="NJ"
       currentHouseNumber={null}
       currentStreetName={null}
@@ -73,7 +73,7 @@ describe("ProjectActions", () => {
     expect(screen.queryByText("Edit Project")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /^Edit/ }));
     expect(screen.getByText("Edit Project")).toBeInTheDocument();
-    expect(screen.getByDisplayValue("Riverdale Sewer")).toBeInTheDocument();
+    expect(screen.getByDisplayValue("Anytown Sewer")).toBeInTheDocument();
   });
 
   it("PATCHes the edited name on Save Changes", async () => {
@@ -83,8 +83,8 @@ describe("ProjectActions", () => {
     vi.stubGlobal("fetch", fetchMock);
     renderActions();
     fireEvent.click(screen.getByRole("button", { name: /^Edit/ }));
-    fireEvent.change(screen.getByDisplayValue("Riverdale Sewer"), {
-      target: { value: "Riverdale Phase 2" },
+    fireEvent.change(screen.getByDisplayValue("Anytown Sewer"), {
+      target: { value: "Anytown Phase 2" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Save Changes" }));
     await waitFor(() =>
@@ -94,7 +94,7 @@ describe("ProjectActions", () => {
             c[0] === "/api/projects/7" &&
             (c[1] as RequestInit)?.method === "PATCH" &&
             (JSON.parse((c[1] as RequestInit).body as string) as { name?: string }).name ===
-              "Riverdale Phase 2",
+              "Anytown Phase 2",
         ),
       ).toBe(true),
     );

@@ -4,7 +4,7 @@
  * Thin wrapper around `ensureDevPersonas` for callers who want just
  * the fixture personas (admin / manager / operator + Truck 1 / Truck 2)
  * and nothing else. The same helper is called from every scenario seed
- * (riverdale, spec-coverage, ...) so each scenario is self-contained;
+ * (anytown, spec-coverage, ...) so each scenario is self-contained;
  * running this script directly is the "personas only" shortcut.
  *
  * Idempotent — every entity is upserted by its natural key.
