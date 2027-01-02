@@ -7,9 +7,10 @@ name: PR title
 # title once bypassed husky (which only runs against commit messages, not
 # PR titles) and the release pipeline silently no-bumped.
 #
-# Reuses .commitlintrc.js as the single source of truth so the local
-# pre-commit hook and this CI check enforce the same rules from the
-# same config.
+# The rules are the local commit-msg hook's, from .commitlintrc.js.
+# commitlint.title.js extends it and drops the exceptions commitlint
+# makes for messages git writes, such as `fixup! …`: fine on a branch,
+# never a title.
 
 on:
   pull_request:
@@ -65,4 +66,4 @@ jobs:
         # underspecified on flag handling), so commitlint would see
         # a truncated title and either silently accept it or fail
         # with a misleading message.
-        run: printf '%s\n' "$TITLE" | npx --no-install commitlint
+        run: printf '%s\n' "$TITLE" | npx --no-install commitlint --config commitlint.title.js

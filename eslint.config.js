@@ -75,6 +75,7 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     // Root config files (not in tsconfig)
     ".commitlintrc.js",
+    "commitlint.title.js",
     "eslint.config.js",
     "postcss.config.js",
     "prisma.config.ts",
