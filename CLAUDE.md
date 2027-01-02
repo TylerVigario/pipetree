@@ -194,7 +194,7 @@ Hard rules. Violating any of these has produced concrete damage in this repo's h
 
 - **No direct commits to `main`.** Always branch first. `git branch --show-current` before any commit; if main, `git checkout -b <type>/<slug>` first.
 - **Linear-only main, no force-push.** Rebase is the workflow. If a pull created a merge commit, fix it (reset + rebase + re-apply). The bot's `chore(release)` push is the only thing that lands directly on main.
-- **Conventional Commits — Angular type set** (per `.commitlintrc.js`): `feat`, `fix`, `refactor`, `perf`, `revert`, `ci`, `build`, `docs`, `test`, `chore`. **Only `feat`, `fix`, `revert` bump versions.** Everything else is no-release. Per `cliff.toml`.
+- **Conventional Commits — Angular type set** (per `.commitlintrc.js`): `feat`, `fix`, `refactor`, `perf`, `revert`, `ci`, `build`, `docs`, `test`, `style`, `chore`. **Only `feat`, `fix`, `revert` bump versions.** Everything else is no-release. Per `cliff.toml`.
 - **Type = release impact, not change-nature.** A bug FIX inside CI infrastructure is `ci:` (no release), not `fix(ci):` (would bump patch). The type carries "does this ship to users"; the scope carries "where in the codebase." Past mistakes: `fix(ci): tighten pg_isready`, `refactor(ci): split monolithic gate` — both should have been `ci: …`.
 - **PR titles MUST be conventional.** Squash-merge uses the PR title as main's commit message. A non-conventional PR title pollutes main + breaks the release pipeline that walks conventional commits to drive bumps. Enforced by `.github/workflows/pr-title.yml`.
 - **Branch names match `<type>/<slug>`.** Same type vocabulary as commitlint. Enforced by `.husky/pre-push`.

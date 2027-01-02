@@ -38,23 +38,21 @@ commit_preprocessors = [
 # that actually shipped user-visible work was mis-typed and should
 # have been `feat` / `fix`.
 #
-# `style` is parsed (skip) only to keep historical-commit regeneration
-# faithful. New commits should use `chore` for formatting — commitlint
-# doesn't list `style` in its type-enum.
-#
-# See .commitlintrc.js for the matching type-enum + rationale.
+# The types are the ones .commitlintrc.js accepts. It takes them in any
+# case, so the parsers do too: a `Feat:` they missed would pass the check
+# and be left out of the changelog.
 commit_parsers = [
-  { message = "^feat",     group = "<!-- 0 -->Features" },
-  { message = "^fix",      group = "<!-- 1 -->Bug Fixes" },
-  { message = "^revert",   group = "<!-- 1 -->Bug Fixes" },
-  { message = "^refactor", skip = true },
-  { message = "^perf",     skip = true },
-  { message = "^style",    skip = true },
-  { message = "^ci",       skip = true },
-  { message = "^build",    skip = true },
-  { message = "^docs",     skip = true },
-  { message = "^test",     skip = true },
-  { message = "^chore",    skip = true },
+  { message = "(?i)^feat",     group = "<!-- 0 -->Features" },
+  { message = "(?i)^fix",      group = "<!-- 1 -->Bug Fixes" },
+  { message = "(?i)^revert",   group = "<!-- 1 -->Bug Fixes" },
+  { message = "(?i)^refactor", skip = true },
+  { message = "(?i)^perf",     skip = true },
+  { message = "(?i)^style",    skip = true },
+  { message = "(?i)^ci",       skip = true },
+  { message = "(?i)^build",    skip = true },
+  { message = "(?i)^docs",     skip = true },
+  { message = "(?i)^test",     skip = true },
+  { message = "(?i)^chore",    skip = true },
 ]
 
 [bump]
