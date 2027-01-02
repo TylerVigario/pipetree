@@ -76,6 +76,7 @@ We use [Conventional Commits](https://www.conventionalcommits.org/) with the Ang
 | `build` | Build system / packaging | No |
 | `docs` | Documentation | No |
 | `test` | Tests only | No |
+| `style` | Formatting only | No |
 | `chore` | Anything else | No |
 
 **The type encodes release impact, not change-nature.** A perf improvement that fixes a user-visible bug is `fix`. A refactor that ships a new capability is `feat`. Pick the type that describes what reaches the user.

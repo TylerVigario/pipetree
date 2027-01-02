@@ -628,7 +628,7 @@ and `cliff.toml`):
 |---|---|
 | `feat` | minor |
 | `fix`, `revert` | patch |
-| `refactor`, `perf`, `ci`, `build`, `docs`, `test`, `chore` | none (no release) |
+| `refactor`, `perf`, `ci`, `build`, `docs`, `test`, `style`, `chore` | none (no release) |
 
 To release a skip-only window, land an empty commit with a bumpable
 type — typically a `fix` describing why the release is warranted —
